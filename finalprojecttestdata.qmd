@@ -1,0 +1,138 @@
+---
+title: "Final Project Data Test"
+format: html
+editor: visual
+editor_options: 
+  chunk_output_type: console
+---
+
+```{r}
+#| include: FALSE
+
+library(tidyverse)
+library(rvest)
+library(polite)
+library(janitor)
+```
+
+
+```{r}
+library(tigris)
+library(sf)
+
+US_counties <- counties()
+```
+
+
+```{r}
+
+US_counties |>
+  filter() |>
+
+ggplot() + 
+  geom_sf(
+    colour = "black", 
+    linetype = 2
+  )
+```
+
+
+
+```{r}
+# check that scraping is allowed (Step 0)
+robotstxt::paths_allowed("https://www.kff.org/state-health-policy-data/state-indicator/total-population/?dataView=1&currentTimeframe=0&sortModel=%7B%22colId%22:%22Location%22,%22sort%22:%22asc%22%7D")
+
+# Step 1: read_html()
+insur <- read_html("https://www.kff.org/state-health-policy-data/state-indicator/total-population/?dataView=1&currentTimeframe=0&sortModel=%7B%22colId%22:%22Location%22,%22sort%22:%22asc%22%7D")
+
+# 2: html_nodes()
+insur_tables <- html_nodes(insur, css = "table") 
+insur_tables  # have to guesstimate which table contains climate info
+
+# 3: html_table()
+html_table(insur_tables, header = TRUE, fill = TRUE)    # find the right table
+insur_data <- html_table(insur_tables, header = TRUE, fill = TRUE)[[1]]
+insur_data
+```
+
+
+
+
+```{r}
+#| eval: FALSE
+output <- tibble(Location = "Location")
+
+for (i in 1:4) {                      
+  output[[i]] <- rbind(html_table(insur_tables, header = TRUE, fill = TRUE)[[i]]) 
+  
+
+}
+
+output
+```
+
+
+
+
+
+
+```{r}
+health <- read_html("https://www.kff.org/state-health-policy-data/state-indicator/percent-of-adults-reporting-fair-or-poor-health-status-by-raceethnicity/?currentTimeframe=1&selectedDistributions=all-adults&sortModel=%7B%22colId%22:%22Location%22,%22sort%22:%22asc%22%7D")
+
+# 2: html_nodes()
+health_tables <- html_nodes(health, css = "table") 
+health_tables  # have to guesstimate which table contains climate info
+
+# 3: html_table()
+html_table(health_tables, header = TRUE, fill = TRUE)    # find the right table
+health_data <- html_table(health_tables, header = TRUE, fill = TRUE)[[2]]
+health_data
+```
+
+```{r}
+health_data |>
+  
+  slice(1) |>
+  
+  pivot_longer(White:Other, names_to = "Race", values_to = "Percent") |>
+  
+  mutate(Race = fct_reorder(Race, desc(Percent))) |>
+  
+  ggplot(aes(x = Location, y = Percent, color = Race)) +
+    geom_point()
+    
+```
+
+
+```{r}
+#| message: false
+#| warning: false
+
+library(maps)
+us_states <- map_data("state") |>
+  mutate(Location = str_to_title(region)) |>
+  select(-region)
+
+head(us_states)
+```
+
+
+```{r}
+health_data |>
+  
+slice(-1) |>
+  
+pivot_longer(White:Other, names_to = "Race", values_to = "Percent") |>
+  
+  mutate(Percent = as.numeric(Percent)) |>
+  filter(Race %in% c("Hispanic","White")) |>
+  
+  right_join(us_states, by = "Location") |>
+   filter(!is.na(Race)) |>
+  ggplot(mapping = aes(x = long, y = lat, group = group)) + 
+    geom_polygon(aes(fill = Percent), color = "black") +
+  facet_wrap(~Race) +
+  scale_fill_viridis_c(direction = -1)
+```
+
+
