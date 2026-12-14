@@ -15,14 +15,12 @@ library(polite)
 library(janitor)
 ```
 
-
 ```{r}
 library(tigris)
 library(sf)
 
 US_counties <- counties()
 ```
-
 
 ```{r}
 
@@ -35,8 +33,6 @@ ggplot() +
     linetype = 2
   )
 ```
-
-
 
 ```{r}
 # check that scraping is allowed (Step 0)
@@ -55,9 +51,6 @@ insur_data <- html_table(insur_tables, header = TRUE, fill = TRUE)[[1]]
 insur_data
 ```
 
-
-
-
 ```{r}
 #| eval: FALSE
 output <- tibble(Location = "Location")
@@ -70,11 +63,6 @@ for (i in 1:4) {
 
 output
 ```
-
-
-
-
-
 
 ```{r}
 health <- read_html("https://www.kff.org/state-health-policy-data/state-indicator/percent-of-adults-reporting-fair-or-poor-health-status-by-raceethnicity/?currentTimeframe=1&selectedDistributions=all-adults&sortModel=%7B%22colId%22:%22Location%22,%22sort%22:%22asc%22%7D")
@@ -103,7 +91,6 @@ health_data |>
     
 ```
 
-
 ```{r}
 #| message: false
 #| warning: false
@@ -115,7 +102,6 @@ us_states <- map_data("state") |>
 
 head(us_states)
 ```
-
 
 ```{r}
 health_data |>
@@ -135,4 +121,82 @@ pivot_longer(White:Other, names_to = "Race", values_to = "Percent") |>
   scale_fill_viridis_c(direction = -1)
 ```
 
+## Census Addition
+
+```{r}
+# Saving my census API
+census_api_key <- "81d626db7214b14095fea9f215a77ec9052f03b1"
+
+
+```
+
+```{r}
+# adding api key to tidy census so I can use it
+tidycensus::census_api_key(
+  "81d626db7214b14095fea9f215a77ec9052f03b1",
+  install = TRUE, 
+  overwrite = TRUE
+)
+```
+
+```{r}
+readRenviron("~/.Renviron")
+```
+
+```{r}
+# using this to create a set of all variables and the code I have to use to pull variable
+acs_variables <- tidycensus::load_variables(
+  year = 2024,
+  dataset = "acs5",
+  cache = TRUE
+)
+
+View(acs_variables)
+
+#filtering variables by keywords b/c there a lot of them
+acs_variables |>
+  filter(str_detect(concept, ".*[Hh]ealth.*")) |>
+  select(name, label, concept) 
+```
+
+Pulling data
+```{r}
+census_county_data <- function(year, variables) {
+  tidycensus::get_acs(
+    year = year,
+    # the geographic marker is zip codes
+    geography = "county",
+    variables = variables,
+    output = "wide",
+    geometry = TRUE,
+    show_call = TRUE, # see resulting query
+    key = census_api_key
+) |>
+    mutate(year = year)
+}
+
+# pulling acs survey data from 2024 for all zip codes in US
+county_census_data <- census_county_data(year = 2024, variables = c("B01003_001", "B19013_001"))
+```
+
+cleaning
+```{r}
+clean_census <- county_census_data |>
+  #selecting needed columns to remove margin of errors
+  select(
+    NAME,
+    GEOID,
+    contains("001E"),
+    geometry
+    #renaming variables to be descriptive
+  ) |>
+  rename(
+    pop = B01003_001E,
+    med_income = B19013_001E,
+  ) |>
+  mutate(
+    county = str_remove(NAME, ", .*"),
+    state = str_remove(NAME, ".*, ")
+  )
+```
 
