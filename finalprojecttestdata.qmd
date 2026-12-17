@@ -47,8 +47,8 @@ insur_tables  # have to guesstimate which table contains climate info
 
 # 3: html_table()
 html_table(insur_tables, header = TRUE, fill = TRUE)    # find the right table
-insur_data <- html_table(insur_tables, header = TRUE, fill = TRUE)[[1]]
-insur_data
+insur_data2024 <- html_table(insur_tables, header = TRUE, fill = TRUE)[[1]]
+insur_data2024
 ```
 
 ```{r}
@@ -73,12 +73,12 @@ health_tables  # have to guesstimate which table contains climate info
 
 # 3: html_table()
 html_table(health_tables, header = TRUE, fill = TRUE)    # find the right table
-health_data <- html_table(health_tables, header = TRUE, fill = TRUE)[[2]]
-health_data
+health_data2024 <- html_table(health_tables, header = TRUE, fill = TRUE)[[2]]
+health_data2024
 ```
 
 ```{r}
-health_data |>
+health_data2024 |>
   
   slice(1) |>
   
@@ -104,7 +104,7 @@ head(us_states)
 ```
 
 ```{r}
-health_data |>
+health_data2024 |>
   
 slice(-1) |>
   
@@ -199,4 +199,37 @@ clean_census <- county_census_data |>
     state = str_remove(NAME, ".*, ")
   )
 ```
+
+
+```{r}
+county_census2024 <- census_county_data(year = 2024, variables = c("B01003_001", "B19013_001")) |>
+   select(
+    NAME,
+    GEOID,
+    contains("001E"),
+    geometry
+    #renaming variables to be descriptive
+  ) |>
+  rename(
+    pop = B01003_001E,
+    med_income = B19013_001E,
+  ) |>
+  mutate(
+    county = str_remove(NAME, ", .*"),
+    state = str_remove(NAME, ".*, ")
+  )
+```
+
+
+
+```{r}
+joined_test <- insur_data2024 |>
+select(Location:Total) |>
+inner_join(health_data2024, by = "Location") |>
+inner_join(county_census2024, join_by("Location" == "state"))
+```
+
+
+
+We will be using for loops to scrape multiple years for each of the datasets followed by binds, with a year variable. These will then be joined, so that we can make interative maps where you can change the year.
 
