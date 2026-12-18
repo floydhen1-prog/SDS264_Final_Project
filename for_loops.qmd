@@ -1,0 +1,260 @@
+---
+title: "final project for loops"
+format: html
+editor: visual
+editor_options: 
+  chunk_output_type: console
+---
+
+```{r}
+#| include: FALSE
+
+library(tidyverse)
+library(rvest)
+library(polite)
+library(janitor)
+library(tigris)
+library(sf)
+library(data.table)
+```
+
+
+```{r}
+# check that scraping is allowed (Step 0)
+robotstxt::paths_allowed("https://www.kff.org/state-health-policy-data/state-indicator/total-population/?dataView=1&currentTimeframe=0&sortModel=%7B%22colId%22:%22Location%22,%22sort%22:%22asc%22%7D")
+
+# Step 1: read_html()
+insur <- read_html("https://www.kff.org/state-health-policy-data/state-indicator/total-population/?dataView=1&currentTimeframe=0&sortModel=%7B%22colId%22:%22Location%22,%22sort%22:%22asc%22%7D")
+
+# 2: html_nodes()
+insur_tables <- html_nodes(insur, css = "table") 
+insur_tables  # have to guesstimate which table contains climate info
+
+# 3: html_table()
+html_table(insur_tables, header = TRUE, fill = TRUE)    # find the right table
+insur_data2024 <- html_table(insur_tables, header = TRUE, fill = TRUE)[[1]] 
+
+insur_data2024 |>
+  clean_names()
+  
+```
+
+```{r}
+output <- list()
+
+for (i in 1:10) {       
+  
+  output[[i]] <- html_table(insur_tables, header = TRUE, fill = TRUE)[[i]] |>
+    clean_names() |>
+    mutate(year = (2025 - i))
+   
+insur_data <- as_tibble(rbindlist(output)) |>
+  
+  mutate(year = ifelse(year <= 2020, year - 1, year)) |>
+# Year 2020 is missing for insurance data
+  
+  rename("population" = total_2,
+         "employer_insur_percent" = employer,
+         "non_group_insur_percent" = non_group,
+         "medicaid_percent" = medicaid,
+         "medicare_percent" = medicare,
+         "military_insur_percent" = military,
+         "uninsured_percent" = uninsured,
+         
+         "employer_insur_count" = employer_2,
+         "non_group_insur_count" = non_group_2,
+         "medicaid_count" = medicaid_2,
+         "medicare_count" = medicare_2,
+         "military_insur_count" = military_2,
+         "uninsured_count" = uninsured_2) |>
+  
+  
+  select(location, year, population, employer_insur_percent:uninsured_count, -total)
+
+}
+
+insur_data
+
+```
+
+```{r}
+health <- read_html("https://www.kff.org/state-health-policy-data/state-indicator/percent-of-adults-reporting-fair-or-poor-health-status-by-raceethnicity/?currentTimeframe=1&selectedDistributions=all-adults&sortModel=%7B%22colId%22:%22Location%22,%22sort%22:%22asc%22%7D")
+
+# 2: html_nodes()
+health_tables <- html_nodes(health, css = "table") 
+health_tables  # have to guesstimate which table contains climate info
+
+# 3: html_table()
+html_table(health_tables, header = TRUE, fill = TRUE)    # find the right table
+health_data2024 <- html_table(health_tables, header = TRUE, fill = TRUE)[[2]]
+health_data2024
+```
+
+
+```{r}
+output <- list()
+
+for (i in 2:12) {       
+  
+  output[[i]] <- html_table(health_tables, header = TRUE, fill = TRUE)[[i]] |>
+    clean_names() |>
+    mutate(year = (2026 - i))
+   
+health_data <- as_tibble(rbindlist(output)) |>
+  filter(!(location %in% c("Guam", "U.S. Virgin Islands"))) |>
+  
+  rename("poor_health_all_percent" = all_adults,
+         "poor_health_white_percent" = white,
+         "poor_health_black_percent" = black,
+         "poor_health_hispanic_percent" = hispanic,
+         "poor_health_asian_percent" = asian_native_hawaiian_or_pacific_islander,
+         "poor_health_american_indian_percent" = american_indian_or_alaska_native,
+         "poor_health_other_percent" = other
+         ) |>
+  
+  select(location, year, poor_health_all_percent:poor_health_other_percent)
+
+}
+
+health_data
+```
+
+
+
+```{r}
+joined_data <- left_join(health_data, insur_data, join_by("location", "year"))
+```
+
+
+
+
+
+```{r}
+# Saving my census API
+census_api_key <- "81d626db7214b14095fea9f215a77ec9052f03b1"
+
+
+```
+
+```{r}
+# adding api key to tidy census so I can use it
+tidycensus::census_api_key(
+  "81d626db7214b14095fea9f215a77ec9052f03b1",
+  install = TRUE, 
+  overwrite = TRUE
+)
+```
+
+```{r}
+readRenviron("~/.Renviron")
+```
+
+```{r}
+# using this to create a set of all variables and the code I have to use to pull variable
+acs_variables <- tidycensus::load_variables(
+  year = 2024,
+  dataset = "acs5",
+  cache = TRUE
+)
+
+View(acs_variables)
+
+#filtering variables by keywords b/c there a lot of them
+acs_variables |>
+  filter(str_detect(concept, ".*[Hh]ealth.*")) |>
+  select(name, label, concept) 
+```
+
+Pulling data
+```{r}
+census_county_data <- function(year, variables) {
+  tidycensus::get_acs(
+    year = year,
+    # the geographic marker is zip codes
+    geography = "county",
+    variables = variables,
+    output = "wide",
+    geometry = TRUE,
+    show_call = TRUE, # see resulting query
+    key = census_api_key
+) |>
+    mutate(year = year)
+}
+
+# pulling acs survey data from 2024 for all zip codes in US
+county_census_data <- census_county_data(year = 2024, variables = c("B01003_001", "B19013_001"))
+```
+
+cleaning
+```{r}
+clean_census <- county_census_data |>
+  #selecting needed columns to remove margin of errors
+  select(
+    NAME,
+    GEOID,
+    contains("001E"),
+    geometry
+    #renaming variables to be descriptive
+  ) |>
+  rename(
+    pop = B01003_001E,
+    med_income = B19013_001E,
+  ) |>
+  mutate(
+    county = str_remove(NAME, ", .*"),
+    state = str_remove(NAME, ".*, ")
+  )
+```
+
+
+
+```{r}
+output <- list()
+
+for (i in 2014:2024) {       
+  
+  output[[i]] <- census_county_data(year = i, variables = c("B01003_001", "B19013_001")) |>
+
+    mutate(year = i)
+   
+county_data <- as_tibble(rbindlist(output)) |>
+  
+  select(
+    NAME,
+    GEOID,
+    contains("001E"),
+    geometry,
+    year
+    #renaming variables to be descriptive
+  ) |>
+  rename(
+    pop = B01003_001E,
+    med_income = B19013_001E,
+  ) |>
+  mutate(
+    county = str_remove(NAME, ", .*"),
+    state = str_remove(NAME, ".*, ")
+  )
+  
+
+}
+
+county_data
+
+```
+
+
+
+
+
+Here's how the data will look after the other census variables are added
+
+
+```{r}
+complete_data <- left_join(county_data, joined_data, join_by("year", "state" == "location")) |>
+  rename("county_population" = pop,
+         "state_population" = population)
+```
+
+
+
