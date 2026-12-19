@@ -182,12 +182,12 @@ county_census_data <- census_county_data(year = 2023, variables = c("B01003_001"
     "B27010_033", 
     "B27010_050", 
     "B27010_066",
-    "B18101A_001", # White
-    "B18101B_001", # Black
-    "B18101C_001", # Native American / Alaska Native
-    "B18101D_001", # Asian
-    "B18101F_001", # Other
-    "B18101I_001" #hispanic
+    "B18101A_001", 
+    "B18101B_001", 
+    "B18101C_001", 
+    "B18101D_001", 
+    "B18101F_001", 
+    "B18101I_001" 
     )) 
 ```
 
