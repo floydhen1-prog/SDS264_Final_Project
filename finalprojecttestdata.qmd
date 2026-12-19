@@ -147,7 +147,7 @@ readRenviron("~/.Renviron")
 # using this to create a set of all variables and the code I have to use to pull variable
 acs_variables <- tidycensus::load_variables(
   year = 2024,
-  dataset = "acs5",
+  dataset = "acs1",
   cache = TRUE
 )
 
@@ -176,7 +176,19 @@ census_county_data <- function(year, variables) {
 }
 
 # pulling acs survey data from 2024 for all zip codes in US
-county_census_data <- census_county_data(year = 2024, variables = c("B01003_001", "B19013_001"))
+county_census_data <- census_county_data(year = 2023, variables = c("B01003_001", 
+    "B19013_001", 
+    "B27010_017", 
+    "B27010_033", 
+    "B27010_050", 
+    "B27010_066",
+    "B18101A_001", # White
+    "B18101B_001", # Black
+    "B18101C_001", # Native American / Alaska Native
+    "B18101D_001", # Asian
+    "B18101F_001", # Other
+    "B18101I_001" #hispanic
+    )) 
 ```
 
 cleaning
@@ -186,37 +198,34 @@ clean_census <- county_census_data |>
   select(
     NAME,
     GEOID,
-    contains("001E"),
+    contains("E"),
     geometry
     #renaming variables to be descriptive
   ) |>
   rename(
     pop = B01003_001E,
     med_income = B19013_001E,
+    no_health_under_19 = B27010_017E,
+    no_health_19_34 = B27010_033E,
+    no_health_35_64 = B27010_050E,
+    no_health_65_plus = B27010_066E,
+    white_pop = B18101A_001,
+    black_pop = B18101B_001,
+    native_pop = B18101C_001,
+    asain_pop = B18101D_001,
+    hispanic_pop = B18101I_001,
+    other_race_pop = B18101F_001
   ) |>
   mutate(
     county = str_remove(NAME, ", .*"),
-    state = str_remove(NAME, ".*, ")
-  )
-```
-
-
-```{r}
-county_census2024 <- census_county_data(year = 2024, variables = c("B01003_001", "B19013_001")) |>
-   select(
-    NAME,
-    GEOID,
-    contains("001E"),
-    geometry
-    #renaming variables to be descriptive
-  ) |>
-  rename(
-    pop = B01003_001E,
-    med_income = B19013_001E,
-  ) |>
-  mutate(
-    county = str_remove(NAME, ", .*"),
-    state = str_remove(NAME, ".*, ")
+    state = str_remove(NAME, ".*, "),
+    no_health = (
+      no_health_under_19 + 
+        no_health_19_34 + 
+        no_health_35_64 + 
+        no_health_65_plus
+      ),
+    no_health_prop = (no_health/pop)
   )
 ```
 
