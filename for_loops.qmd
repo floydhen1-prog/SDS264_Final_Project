@@ -200,7 +200,11 @@ for (i in 2014:2024) {
     "B18101C_001", 
     "B18101D_001", 
     "B18101F_001", 
-    "B18101I_001" )) |>
+    "B18101I_001",
+"B27010_002",
+"B27010_018",
+"B27010_034",
+"B27010_051")) |>
 
     mutate(year = i)
    
@@ -226,7 +230,11 @@ county_data <- as_tibble(rbindlist(output)) |>
     native_pop = B18101C_001E,
     asain_pop = B18101D_001E,
     hispanic_pop = B18101I_001E,
-    other_race_pop = B18101F_001E
+    other_race_pop = B18101F_001E,
+    pop_under_19 = B27010_002E,
+    pop_19_34 = B27010_018E,
+    pop_35_64 = B27010_034E,
+    pop_65_plus = B27010_051E
   ) |>
   mutate(
     county = str_remove(NAME, ", .*"),
@@ -237,7 +245,11 @@ county_data <- as_tibble(rbindlist(output)) |>
         no_health_35_64 + 
         no_health_65_plus
       ),
-    no_health_prop = (no_health/pop)
+    no_health_prop = (no_health/pop),
+    prop_no_health_under_19 = no_health_under_19 / pop_under_19,
+    prop_no_health_19_34 = no_health_19_34 / pop_19_34,
+    prop_no_health_35_64 = no_health_35_64 / pop_35_64,
+    prop_no_health_65_plus = no_health_65_plus / pop_65_plus
   )
   
 

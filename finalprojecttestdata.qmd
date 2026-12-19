@@ -147,7 +147,7 @@ readRenviron("~/.Renviron")
 # using this to create a set of all variables and the code I have to use to pull variable
 acs_variables <- tidycensus::load_variables(
   year = 2024,
-  dataset = "acs1",
+  dataset = "acs5",
   cache = TRUE
 )
 
