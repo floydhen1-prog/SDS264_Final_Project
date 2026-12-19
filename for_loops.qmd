@@ -246,11 +246,11 @@ county_data <- as_tibble(rbindlist(output)) |>
         no_health_65_plus
       ),
     no_health_prop = (no_health/pop),
-    prop_no_health_under_19 = no_health_under_19 / pop_under_19,
-    prop_no_health_19_34 = no_health_19_34 / pop_19_34,
-    prop_no_health_35_64 = no_health_35_64 / pop_35_64,
-    prop_no_health_65_plus = no_health_65_plus / pop_65_plus
-  )
+    prop_no_health_under_19 = round(no_health_under_19 / pop_under_19,3),
+    prop_no_health_19_34 = round(no_health_19_34 / pop_19_34,3),
+    prop_no_health_35_64 = round(no_health_35_64 / pop_35_64, 3),
+    prop_no_health_65_plus = round(no_health_65_plus / pop_65_plus, 3)
+)
   
 
 }
