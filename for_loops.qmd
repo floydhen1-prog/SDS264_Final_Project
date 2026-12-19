@@ -230,7 +230,14 @@ county_data <- as_tibble(rbindlist(output)) |>
   ) |>
   mutate(
     county = str_remove(NAME, ", .*"),
-    state = str_remove(NAME, ".*, ")
+    state = str_remove(NAME, ".*, "),
+    no_health = (
+      no_health_under_19 + 
+        no_health_19_34 + 
+        no_health_35_64 + 
+        no_health_65_plus
+      ),
+    no_health_prop = (no_health/pop)
   )
   
 
