@@ -1,0 +1,175 @@
+---
+title: "r_maps"
+format: html
+editor_options: 
+  chunk_output_type: console
+---
+
+```{r}
+#| include: FALSE
+
+library(tidyverse)
+library(rvest)
+library(polite)
+library(janitor)
+library(tigris)
+library(sf)
+library(data.table)
+library(maps) #new
+```
+
+
+```{r}
+complete_data |>
+  filter(year == 2024) |>
+  filter(!(state %in% c("Alaska", "Hawaii"))) |>
+  ggplot() +
+  geom_sf(aes(geometry = geometry, fill = no_health_under_19),
+          colour = "black",
+          linetype = 2
+          )
+```
+
+```{r}
+#| warning: false
+
+complete_data_small <- complete_data|>
+  filter(year == 2024) |>
+  filter((state == "Texas")) |>
+  st_as_sf()
+
+# Create our own category bins for population densities
+#   and assign the yellow-orange-red color palette
+bins <- c(0, .1, .2, .3, .4, .5, .6, .7, .8, .9, 1)
+pal <- colorBin("YlOrRd", domain = complete_data_small$prop_no_health_under_19, bins = bins)
+
+# Create labels that pop up when we hover over a state.  The labels must
+#   be part of a list where each entry is tagged as HTML code.
+library(htmltools)
+library(glue)
+
+county <- complete_data_small |>
+  mutate(labels = str_c(county, ": ", prop_no_health_under_19, " prop"))
+
+# If want more HTML formatting, use these lines instead of those above:
+#states <- states |>
+#  mutate(labels = glue("<strong>{name}</strong><br/>{density} people / #mi<sup>2</sup>"))
+
+labels <- lapply(county$labels, HTML)
+
+leaflet(county) |>
+  setView(-96, 37.8, 4) |>
+  addTiles() |>
+  addPolygons(
+    fillColor = ~pal(prop_no_health_under_19),
+    weight = 2,
+    opacity = 1,
+    color = "white",
+    dashArray = "3",
+    fillOpacity = 0.7,
+    highlightOptions = highlightOptions(
+      weight = 5,
+      color = "#666",
+      dashArray = "",
+      fillOpacity = 0.7,
+      bringToFront = TRUE),
+    label = labels,
+    labelOptions = labelOptions(
+      style = list("font-weight" = "normal", padding = "3px 8px"),
+      textsize = "15px",
+      direction = "auto")) |>
+  addLegend(pal = pal, values = ~prop_no_health_under_19, opacity = 0.7, title = NULL,
+    position = "bottomright")
+```
+
+```{r}
+complete_data |>
+  filter(year == 2024) |>
+  ggplot(aes(y = prop_no_health_under_19)) +
+    geom_density()
+```
+
+```{r}
+complete_data |>
+  filter(year == 2024) |>
+  ggplot(aes(x = med_income, y = prop_no_health_under_19)) +
+  geom_point() +
+  geom_smooth(method = "lm")
+```
+
+```{r, echo=FALSE}
+inputPanel(
+  selectInput("year", label = "Year:",
+              choices = c(2020, 2021, 2022, 2023, 2024), selected = 2024),
+  selectInput("state", label = "State",
+              choices = c("Minnesota", "Washington", "Indiana"), selected = "Indiana")
+)
+```
+
+Column 
+-------------------------
+
+### Uninsurance Proportion
+
+```{r, echo = FALSE}
+leafletOutput("county_map")
+```
+
+```{r echo = FALSE}
+
+output$county_map <- renderLeaflet({
+
+  complete_data_small <- complete_data |>
+    filter(
+      year == as.numeric(input$year),
+      state == input$state
+    ) |>
+    st_as_sf() |>
+    filter(!is.na(prop_no_health_under_19))
+
+  validate(
+    need(nrow(complete_data_small) > 0,
+         "No data available for this selection.")
+  )
+
+  bins <- c(0, .1, .2, .3, .4, .5, .6, .7, .8, .9, 1)
+
+  pal <- colorBin(
+    palette = "YlOrRd",
+    domain = complete_data_small$prop_no_health_under_19,
+    bins = bins,
+    na.color = "transparent"
+  )
+
+  leaflet(complete_data_small) |>
+    addTiles() |>
+    addPolygons(
+      fillColor = ~pal(prop_no_health_under_19),
+      weight = 1,
+      opacity = 1,
+      color = "white",
+      fillOpacity = 0.7,
+      highlightOptions = highlightOptions(
+        weight = 3,
+        color = "#666",
+        fillOpacity = 0.9,
+        bringToFront = TRUE
+      ),
+      label = ~paste0(
+        NAME, ": ",
+        round(prop_no_health_under_19 * 100, 1), "%"
+      )
+    ) |>
+    addLegend(
+      pal = pal,
+      values = ~prop_no_health_under_19,
+      opacity = 0.7,
+      title = "Uninsured under age 19",
+      position = "bottomright",
+      labFormat = labelFormat(
+        transform = function(x) x * 100,
+        suffix = "%"
+      )
+    )
+})
+```
