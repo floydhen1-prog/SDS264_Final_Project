@@ -122,7 +122,17 @@ health_data
 
 
 ```{r}
-joined_data <- left_join(health_data, insur_data, join_by("location", "year"))
+joined_data <- left_join(health_data, insur_data, join_by("location", "year")) |>
+  mutate(poor_health_all_percent = as.numeric(poor_health_all_percent),
+         poor_health_white_percent = as.numeric(poor_health_white_percent),
+         poor_health_black_percent = as.numeric(poor_health_black_percent),
+         poor_health_hispanic_percent = as.numeric(poor_health_hispanic_percent),
+         poor_health_asian_percent = as.numeric(poor_health_asian_percent),
+         poor_health_american_indian_percent = as.numeric(poor_health_american_indian_percent),
+         poor_health_other_percent = as.numeric(poor_health_other_percent),
+         military_insur_percent = as.numeric(military_insur_percent),
+         military_insur_count = as.numeric(military_insur_count)
+  )
 ```
 
 
@@ -219,37 +229,37 @@ county_data <- as_tibble(rbindlist(output)) |>
     #renaming variables to be descriptive
   ) |>
   rename(
-    pop = B01003_001E,
-    med_income = B19013_001E,
-    no_health_under_19 = B27010_017E,
-    no_health_19_34 = B27010_033E,
-    no_health_35_64 = B27010_050E,
-    no_health_65_plus = B27010_066E,
-    white_pop = B18101A_001E,
-    black_pop = B18101B_001E,
-    native_pop = B18101C_001E,
-    asain_pop = B18101D_001E,
-    hispanic_pop = B18101I_001E,
-    other_race_pop = B18101F_001E,
-    pop_under_19 = B27010_002E,
-    pop_19_34 = B27010_018E,
-    pop_35_64 = B27010_034E,
-    pop_65_plus = B27010_051E
+    county_pop = B01003_001E,
+    county_med_income = B19013_001E,
+    county_no_health_under_19 = B27010_017E,
+    county_no_health_19_34 = B27010_033E,
+    county_no_health_35_64 = B27010_050E,
+    county_no_health_65_plus = B27010_066E,
+    county_white_pop = B18101A_001E,
+    county_black_pop = B18101B_001E,
+    county_native_pop = B18101C_001E,
+    county_asian_pop = B18101D_001E,
+    county_hispanic_pop = B18101I_001E,
+    county_other_race_pop = B18101F_001E,
+    county_pop_under_19 = B27010_002E,
+    county_pop_19_34 = B27010_018E,
+    county_pop_35_64 = B27010_034E,
+    county_pop_65_plus = B27010_051E
   ) |>
   mutate(
     county = str_remove(NAME, ", .*"),
     state = str_remove(NAME, ".*, "),
-    no_health = (
-      no_health_under_19 + 
-        no_health_19_34 + 
-        no_health_35_64 + 
-        no_health_65_plus
+    county_no_health = (
+      county_no_health_under_19 + 
+        county_no_health_19_34 + 
+        county_no_health_35_64 + 
+        county_no_health_65_plus
       ),
-    no_health_prop = (no_health/pop),
-    prop_no_health_under_19 = round(no_health_under_19 / pop_under_19,3),
-    prop_no_health_19_34 = round(no_health_19_34 / pop_19_34,3),
-    prop_no_health_35_64 = round(no_health_35_64 / pop_35_64, 3),
-    prop_no_health_65_plus = round(no_health_65_plus / pop_65_plus, 3)
+    county_no_health_prop = (county_no_health/county_pop),
+    county_prop_no_health_under_19 = round(county_no_health_under_19 / county_pop_under_19,3),
+    county_prop_no_health_19_34 = round(county_no_health_19_34 / county_pop_19_34,3),
+    county_prop_no_health_35_64 = round(county_no_health_35_64 / county_pop_35_64, 3),
+    county_prop_no_health_65_plus = round(county_no_health_65_plus / county_pop_65_plus, 3)
 )
   
 
@@ -263,13 +273,26 @@ county_data
 
 
 
-Here's how the data will look after the other census variables are added
+Data for county maps:
 
 
 ```{r}
 complete_data <- left_join(county_data, joined_data, join_by("year", "state" == "location")) |>
-  rename("county_population" = pop,
-         "state_population" = population)
+  rename("state_population" = population)
+```
+
+
+
+Data for interactive state maps:
+
+
+```{r}
+states_sf <- 
+  read_sf("https://rstudio.github.io/leaflet/json/us-states.geojson") |>
+  rename("state_geometry" = geometry) |>
+  select(name, state_geometry)
+
+complete_data2 <- left_join(complete_data, states_sf, join_by("state" == "name"))
 ```
 
 
