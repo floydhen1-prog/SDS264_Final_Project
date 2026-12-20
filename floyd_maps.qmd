@@ -2,6 +2,8 @@
 title: "floyd_maps"
 format: html
 editor: visual
+editor_options: 
+  chunk_output_type: inline
 ---
 
 ```{r}
@@ -11,6 +13,9 @@ library(tidyverse)
 library(rvest)
 library(polite)
 library(janitor)
+library(leaflet)
+library(htmltools)
+library(glue)
 ```
 
 ```{r}
@@ -20,16 +25,12 @@ library(sf)
 US_counties <- counties()
 ```
 
-
-## Tab 1: 
-
+## Tab 1:
 
 ```{r}
 complete_data |>
   distinct(state)
 ```
-
-
 
 ```{r}
 complete_data |>
@@ -45,7 +46,6 @@ ggplot() +
 
 ```
 
-
 ```{r}
 US_counties |>
   filter() |>
@@ -56,6 +56,7 @@ ggplot() +
     linetype = 2
   )
 ```
+
 ```{r}
 states_sf <- 
   read_sf("https://rstudio.github.io/leaflet/json/us-states.geojson") |>
@@ -65,35 +66,61 @@ states_sf <-
 complete_data2 <- left_join(complete_data, states_sf, join_by("state" == "name"))
 ```
 
+```{r}
+states_sf <- 
+  read_sf("https://rstudio.github.io/leaflet/json/us-states.geojson") |>
+  rename("state_geometry" = geometry) |>
+  select(name, state_geometry)
+
+
+complete_data3 <- left_join(joined_data, states_sf, join_by("location" == "name")) |>
+  slice(-1) |>
+  rename("state" = location) |>
+  mutate(label = str_c(
+      "The percent of ", 
+      complete_data3$state, 
+      " on Medicaid is ", 
+      complete_data3$medicaid_percent)) |>
+  st_as_sf() |>
+  filter(year == 2024)
+  
+
+# All imputs must go into this dataset, not the leaflet, because the labels get mismatched and out of order.
+
+```
 
 ```{r, fig.cap="Interactive Plot of Alcohol Consumption Across U.S. States"}
 #| echo: false
 #| message: false
 #| warning: false
 
-bins <- c(0, .25, .5, .75, 1)
 # We choose these bins as alcohol values because they capture the minimum and maximum values, but provide enough bins that states can be distinguished.
 
-pal <- colorBin("YlOrRd", domain = complete_data2$poor_health_black_percent, bins = bins)
+pal <- colorNumeric("YlOrRd", domain = complete_data3$medicaid_percent)
 # We are creating a palate based on yellow orange and red, with the set bins and alcohol statistics.
+
+
 
 
 
 # We are converting our label column into a dynamic HTML label.
 
 
-complete_data2 |>
-  filter(year == 2023) |>
-  mutate(poor_health_black_percent = as.numeric(poor_health_black_percent)) |>
-  select(-geometry) |>
-  st_as_sf() |>
+
+complete_data3 |>
+  
+  
+  
+#  filter(year == 2024) |>
+  
+#  st_as_sf() |>
   
 leaflet() |>
   addTiles() |>
   setView(lng = -100, lat = 38, 
             zoom = 3) |>
   addPolygons(
-    fillColor = ~pal(poor_health_black_percent),
+    fillColor = ~pal(medicaid_percent),
     
     weight = 2,
     opacity = 1,
@@ -106,17 +133,19 @@ leaflet() |>
       dashArray = "",
       fillOpacity = 0.7,
       bringToFront = TRUE),
+      label = ~lapply(complete_data3$label, HTML),
     
       labelOptions = labelOptions(
       style = list("font-weight" = "normal", padding = "3px 8px"),
       textsize = "15px",
-      direction = "auto")) |>
-  addLegend(pal = pal, values = ~poor_health_black_percent, opacity = 0.7, title = "Percentage of Poor Health Among Black Americans",
-    position = "bottomright")
-    # Each state will be labeled with our dynamic HTML labels
+      direction = "auto")) 
+
+
+#  addLegend(pal = pal, values = ~medicaid_percent, opacity = 0.7, title = # "Percentage of Americans on Medicaid in 2024",
+#    position = "bottomright")
+#    # Each state will be labeled with our dynamic HTML labels
     
 # Our legend reflects the same palate and alcohol values
 
 
 ```
-

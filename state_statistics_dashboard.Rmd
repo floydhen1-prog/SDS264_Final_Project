@@ -1,0 +1,181 @@
+---
+title: "State Statistics Dashboard"
+runtime: shiny
+output: 
+  flexdashboard::flex_dashboard:
+    theme: yeti
+---
+
+
+About
+==========================
+
+This is a dashboard that I want to work. Please
+
+
+
+Code
+==========================
+
+```{r}
+library(tidyverse)
+library(stringr)
+library(rvest)
+library(httr)
+library(ggplot2)
+library(readr)
+library(plotly)
+library(flexdashboard)
+library(ggthemes)
+library(polite)
+library(janitor)
+
+library(leaflet)
+library(htmltools)
+library(glue)
+library(shinyWidgets)
+
+library(tigris)
+library(sf)
+library(data.table)
+
+
+complete_data3 <- read_rds("C:/Users/floyd/OneDrive/Documents/SDS264_Final_Project/Media/complete_data3.rds")
+```
+
+
+All years
+```{r}
+complete_data3 |>
+  ggplot(aes(x = year, y = poor_health_all_percent)) +
+  geom_point()
+```
+
+
+
+```{r}
+# write_rds(complete_data3, file = "C:/Users/floyd/OneDrive/Documents/SDS264_Final_Project/Media/complete_data3.rds")
+
+```
+
+
+
+
+
+
+```{r, eval=FALSE}
+inputPanel(
+  selectInput("lm", label = "x-axis variable:",
+    choices = c("Age" = "age",
+                "Religiousness" = "religiousness",
+                "Years Married" = "yearsmarried")),
+  checkboxInput(
+    "type_check3",
+    "Include children?",
+    value=FALSE
+  ),
+  sliderInput("jitter", label = "Point jitter",
+              min = 0.4, max = 2, value = 1, step = 0.2)
+)
+
+
+renderPlot({
+  
+     if (input$type_check3) 
+        ggplot(Affairs, 
+               aes(x = .data[[input$lm]], y = affairs)
+               ) +
+    geom_jitter(width = input$jitter, aes(color = children)) +
+    geom_smooth(color = "red", se = FALSE) +
+    labs(y = "Number of Affairs", title = "Distribution of Affairs with Children")
+  
+     else if (!input$type_check3)      
+        ggplot(Affairs, aes(x = .data[[input$lm]], y = affairs)) +
+  geom_jitter(width = input$jitter) +
+    geom_smooth(color = "red", se = FALSE) +
+    labs(y = "Number of Affairs", title = "Distribution of Affairs")
+
+  })
+
+```
+
+
+
+Interactive State Insurance Map
+==========================
+
+
+Inputs {.sidebar}
+-------------------------
+
+
+```{r}
+inputPanel(
+  selectInput("var", label = "State Variable:",
+    choices = c("Medicaid Percent" = "medicaid_percent",
+                "Medicare Percent" = "medicare_percent",
+                "Employer Insurance Percent" = "employer_insur_percent",
+                "No Insurance Percent" = "uninsured_percent",
+                "Military Insurance Percent" = "military_insur_percent",
+                "Non-group Insurance Percent" = "non_group_insur_percent")),
+  sliderTextInput("year", label = "Year",
+              choices = c(2014:2019, 2021:2024), selected = 2024)
+)
+
+ 
+```
+
+
+
+Column
+--------------------------
+
+```{r}
+renderLeaflet({
+  
+complete_data4 <- complete_data3 |>
+  filter(year == as.numeric(input$year)) |>
+  mutate(interest_var = .data[[input$var]]) |>
+  mutate(label = str_c(
+      "The percent of ", 
+      state, 
+      " on ", input$var, " is ", 
+      interest_var)) |>
+  st_as_sf()
+
+
+pal <-  colorNumeric("YlOrRd", complete_data4$interest_var)
+
+
+complete_data4 |>
+  
+  
+leaflet() |>
+  addTiles() |>
+ setView(lng = -80, lat = 38, 
+            zoom = 4) |>
+  addPolygons(
+    fillColor = ~pal(interest_var),
+    
+    weight = 2,
+    opacity = 1,
+    color = "black",
+    dashArray = "3",
+    fillOpacity = 0.7,
+    highlightOptions = highlightOptions(
+      weight = 5,
+      color = "#666",
+      dashArray = "",
+      fillOpacity = 0.7,
+      bringToFront = TRUE),
+      label = ~lapply(complete_data4$label, HTML),
+    
+      labelOptions = labelOptions(
+      style = list("font-weight" = "normal", padding = "3px 8px"),
+      textsize = "15px",
+      direction = "auto")) |>
+      addLegend(pal = pal, values = ~interest_var, opacity = 0.7, title =  str_c("Percentage of Americans with ", input$var," in ", input$year), position = "bottomright")
+#    position = "bottomright")
+
+})
+```
