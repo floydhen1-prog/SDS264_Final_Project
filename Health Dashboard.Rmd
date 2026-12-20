@@ -21,258 +21,16 @@ library(data.table)
 library(htmltools)
 library(glue)
 library(leaflet)
+library(ggridges)
+
+complete_data <- read_rds("~/RStudio/Final_Project/Data/complete_data.rds")
 ```
 
-
-```{r, include = FALSE}
-# check that scraping is allowed (Step 0)
-robotstxt::paths_allowed("https://www.kff.org/state-health-policy-data/state-indicator/total-population/?dataView=1&currentTimeframe=0&sortModel=%7B%22colId%22:%22Location%22,%22sort%22:%22asc%22%7D")
-
-# Step 1: read_html()
-insur <- read_html("https://www.kff.org/state-health-policy-data/state-indicator/total-population/?dataView=1&currentTimeframe=0&sortModel=%7B%22colId%22:%22Location%22,%22sort%22:%22asc%22%7D")
-
-# 2: html_nodes()
-insur_tables <- html_nodes(insur, css = "table") 
-insur_tables  # have to guesstimate which table contains climate info
-
-# 3: html_table()
-html_table(insur_tables, header = TRUE, fill = TRUE)    # find the right table
-insur_data2024 <- html_table(insur_tables, header = TRUE, fill = TRUE)[[1]] 
-
-insur_data2024 |>
-  clean_names()
-  
-```
-
-```{r, include = FALSE}
-output <- list()
-
-for (i in 1:10) {       
-  
-  output[[i]] <- html_table(insur_tables, header = TRUE, fill = TRUE)[[i]] |>
-    clean_names() |>
-    mutate(year = (2025 - i))
-   
-insur_data <- as_tibble(rbindlist(output)) |>
-  
-  mutate(year = ifelse(year <= 2020, year - 1, year)) |>
-# Year 2020 is missing for insurance data
-  
-  rename("population" = total_2,
-         "employer_insur_percent" = employer,
-         "non_group_insur_percent" = non_group,
-         "medicaid_percent" = medicaid,
-         "medicare_percent" = medicare,
-         "military_insur_percent" = military,
-         "uninsured_percent" = uninsured,
-         
-         "employer_insur_count" = employer_2,
-         "non_group_insur_count" = non_group_2,
-         "medicaid_count" = medicaid_2,
-         "medicare_count" = medicare_2,
-         "military_insur_count" = military_2,
-         "uninsured_count" = uninsured_2) |>
-  
-  
-  select(location, year, population, employer_insur_percent:uninsured_count, -total)
-
-}
-
-insur_data
+```{r}
+ write_rds(complete_data, file = "~/RStudio/Final_Project/Data/complete_data.rds")
 
 ```
 
-```{r, include = FALSE}
-health <- read_html("https://www.kff.org/state-health-policy-data/state-indicator/percent-of-adults-reporting-fair-or-poor-health-status-by-raceethnicity/?currentTimeframe=1&selectedDistributions=all-adults&sortModel=%7B%22colId%22:%22Location%22,%22sort%22:%22asc%22%7D")
-
-# 2: html_nodes()
-health_tables <- html_nodes(health, css = "table") 
-health_tables  # have to guesstimate which table contains climate info
-
-# 3: html_table()
-html_table(health_tables, header = TRUE, fill = TRUE)    # find the right table
-health_data2024 <- html_table(health_tables, header = TRUE, fill = TRUE)[[2]]
-health_data2024
-```
-
-
-```{r, include = FALSE}
-output <- list()
-
-for (i in 2:12) {       
-  
-  output[[i]] <- html_table(health_tables, header = TRUE, fill = TRUE)[[i]] |>
-    clean_names() |>
-    mutate(year = (2026 - i))
-   
-health_data <- as_tibble(rbindlist(output)) |>
-  filter(!(location %in% c("Guam", "U.S. Virgin Islands"))) |>
-  
-  rename("poor_health_all_percent" = all_adults,
-         "poor_health_white_percent" = white,
-         "poor_health_black_percent" = black,
-         "poor_health_hispanic_percent" = hispanic,
-         "poor_health_asian_percent" = asian_native_hawaiian_or_pacific_islander,
-         "poor_health_american_indian_percent" = american_indian_or_alaska_native,
-         "poor_health_other_percent" = other
-         ) |>
-  
-  select(location, year, poor_health_all_percent:poor_health_other_percent)
-
-}
-
-health_data
-```
-
-
-
-```{r, include = FALSE}
-joined_data <- left_join(health_data, insur_data, join_by("location", "year")) |>
-  mutate(poor_health_all_percent = as.numeric(poor_health_all_percent),
-         poor_health_white_percent = as.numeric(poor_health_white_percent),
-         poor_health_black_percent = as.numeric(poor_health_black_percent),
-         poor_health_hispanic_percent = as.numeric(poor_health_hispanic_percent),
-         poor_health_asian_percent = as.numeric(poor_health_asian_percent),
-         poor_health_american_indian_percent = as.numeric(poor_health_american_indian_percent),
-         poor_health_other_percent = as.numeric(poor_health_other_percent),
-         military_insur_percent = as.numeric(military_insur_percent),
-         military_insur_count = as.numeric(military_insur_count)
-  )
-```
-
-```{r, include = FALSE}
-# Saving my census API
-census_api_key <- "81d626db7214b14095fea9f215a77ec9052f03b1"
-
-
-```
-
-```{r, include = FALSE}
-# adding api key to tidy census so I can use it
-tidycensus::census_api_key(
-  "81d626db7214b14095fea9f215a77ec9052f03b1",
-  install = TRUE, 
-  overwrite = TRUE
-)
-```
-
-```{r, include = FALSE}
-readRenviron("~/.Renviron")
-```
-
-```{r, include = FALSE}
-
-# Pulling data
-
-census_county_data <- function(year, variables) {
-  tidycensus::get_acs(
-    year = year,
-    # the geographic marker is zip codes
-    geography = "county",
-    variables = variables,
-    output = "wide",
-    geometry = TRUE,
-    show_call = TRUE, # see resulting query
-    key = census_api_key
-) |>
-    mutate(year = year)
-}
-
-```
-
-
-```{r, include = FALSE}
-#cleaning
-output <- list()
-
-for (i in 2014:2024) {       
-  
-  output[[i]] <- census_county_data(year = i, variables = c("B01003_001", "B19013_001",
-"B27010_017", 
-    "B27010_033", 
-    "B27010_050", 
-    "B27010_066",
-    "B18101A_001", 
-    "B18101B_001", 
-    "B18101C_001", 
-    "B18101D_001", 
-    "B18101F_001", 
-    "B18101I_001",
-"B27010_002",
-"B27010_018",
-"B27010_034",
-"B27010_051")) |>
-
-    mutate(year = i)
-   
-county_data <- as_tibble(rbindlist(output)) |>
-  
-  select(
-    NAME,
-    GEOID,
-    contains("E"),
-    geometry,
-    year
-    #renaming variables to be descriptive
-  ) |>
-  rename(
-    county_pop = B01003_001E,
-    county_med_income = B19013_001E,
-    county_no_health_under_19 = B27010_017E,
-    county_no_health_19_34 = B27010_033E,
-    county_no_health_35_64 = B27010_050E,
-    county_no_health_65_plus = B27010_066E,
-    county_white_pop = B18101A_001E,
-    county_black_pop = B18101B_001E,
-    county_native_pop = B18101C_001E,
-    county_asian_pop = B18101D_001E,
-    county_hispanic_pop = B18101I_001E,
-    county_other_race_pop = B18101F_001E,
-    county_pop_under_19 = B27010_002E,
-    county_pop_19_34 = B27010_018E,
-    county_pop_35_64 = B27010_034E,
-    county_pop_65_plus = B27010_051E
-  ) |>
-  mutate(
-    county = str_remove(NAME, ", .*"),
-    state = str_remove(NAME, ".*, "),
-    county_no_health = (
-      county_no_health_under_19 + 
-        county_no_health_19_34 + 
-        county_no_health_35_64 + 
-        county_no_health_65_plus
-      ),
-    county_no_health_prop = (county_no_health/county_pop),
-    county_prop_no_health_under_19 = round(county_no_health_under_19 / county_pop_under_19,3),
-    county_prop_no_health_19_34 = round(county_no_health_19_34 / county_pop_19_34,3),
-    county_prop_no_health_35_64 = round(county_no_health_35_64 / county_pop_35_64, 3),
-    county_prop_no_health_65_plus = round(county_no_health_65_plus / county_pop_65_plus, 3)
-)
-  
-
-}
-
-county_data
-
-```
-
-
-```{r, include = FALSE}
-# Data for county maps:
-complete_data <- left_join(county_data, joined_data, join_by("year", "state" == "location")) |>
-  rename("state_population" = population)
-```
-
-
-```{r, include=FALSE}
-# Data for interactive state maps:
-states_sf <- 
-  read_sf("https://rstudio.github.io/leaflet/json/us-states.geojson") |>
-  rename("state_geometry" = geometry) |>
-  select(name, state_geometry)
-
-complete_data2 <- left_join(complete_data, states_sf, join_by("state" == "name"))
-```
 
 County
 ==========================
@@ -285,85 +43,123 @@ inputPanel(
   selectInput("year", label = "Year:",
               choices = c(2020, 2021, 2022, 2023, 2024), selected = 2024),
   selectInput("state", label = "State",
-              choices = c("Minnesota", "Washington", "Indiana"), selected = "Indiana")
+              choices = c("Minnesota", "Washington", "Indiana"), selected = "Indiana"),
+selectInput("age", label = "Uninsurance Age Range",
+              choices = c("county_prop_no_health_under_19", "county_prop_no_health_19_34", "county_prop_no_health_35_64", "county_prop_no_health_65_plus"), selected = "county_prop_no_health_35_64")
 )
 ```
 
 Column 
 -------------------------
 
-### Uninsurance Proportion
+### Geographic Uninsurance Proportion
 
 
 ```{r, echo=FALSE}
 leafletOutput("county_map", height = "600px")
 ```
 
-```{r, echo=FALSE}
+```{r echo = FALSE}
+
 output$county_map <- renderLeaflet({
 
   complete_data_small <- complete_data |>
     filter(
-      as.numeric(as.character(year)) == as.numeric(input$year),
+      year == as.numeric(input$year),
       state == input$state
     ) |>
     st_as_sf() |>
-    sf::st_transform(4326)
+    filter(!is.na(prop_no_health_under_19)) |>
+    mutate(labels = str_c(county, ": ", input$age, " prop"))
 
-  validate(
-    need(nrow(complete_data_small) > 0, "No data available for this selection.")
-  )
-
-  bins <- seq(0, 1, by = 0.1)
+  bins <- c(0, .1, .2, .3, .4, .5, .6, .7, .8, .9, 1)
 
   pal <- colorBin(
-    "YlOrRd",
-    domain = complete_data_small$prop_no_health_under_19,
+    palette = "YlOrRd",
+    domain = input$age,
     bins = bins
   )
 
-  county <- complete_data_small |>
-    mutate(
-      labels = paste0(
-        county, ": ",
-        round(prop_no_health_under_19, 3),
-        " proportion"
-      )
-    )
-
-  leaflet(county) |>
+  leaflet(complete_data_small) |>
     addTiles() |>
-    setView(lng = -96, lat = 37.8, zoom = 4) |>
     addPolygons(
-      fillColor = ~pal(prop_no_health_under_19),
-      weight = 2,
+      fillColor = ~pal(input$age),
+      weight = 1,
       opacity = 1,
       color = "white",
-      dashArray = "3",
       fillOpacity = 0.7,
       highlightOptions = highlightOptions(
-        weight = 5,
+        weight = 3,
         color = "#666",
-        fillOpacity = 0.7,
+        fillOpacity = 0.9,
         bringToFront = TRUE
       ),
-      label = ~labels,
-      labelOptions = labelOptions(
-        style = list(
-          "font-weight" = "normal",
-          padding = "3px 8px"
-        ),
-        textsize = "15px",
-        direction = "auto"
+      label = ~paste0(
+        NAME, ": ",
+        round(input$age * 100, 1), "%"
       )
     ) |>
     addLegend(
       pal = pal,
-      values = ~prop_no_health_under_19,
+      values = ~input$age,
       opacity = 0.7,
-      title = "Uninsured Under 19",
+      title = "Uninsured under age 19",
       position = "bottomright"
     )
 })
+```
+
+Inputs {.sidebar}
+-------------------------
+
+```{r}
+inputPanel(
+  selectInput("age", label = "Uninsurance Age Range",
+              choices = c(
+                "Under 19" = "county_prop_no_health_under_19", 
+                "county_prop_no_health_19_34", 
+                "county_prop_no_health_35_64", 
+                "county_prop_no_health_65_plus"), 
+              selected = "county_prop_no_health_35_64")
+)
+```
+
+
+Column 
+-------------------------
+
+### Uninsurance Proportion
+
+```{r, echo=FALSE}
+output$uninsurance_plot <- renderPlot({
+
+  complete_data |>
+    filter(year >= 2020) |>
+    mutate(year = as.factor(year)) |>
+    ggplot(aes(
+      x = .data[[input$age]],
+      y = year,
+      fill = year
+    )) +
+    geom_density_ridges(alpha = .5, show.legend = FALSE) +
+    labs(
+      title = "Distribution of Uninsured Proportions by Year",
+      x = "Proportion Uninsured",
+      y = "Year"
+    ) +
+    theme_minimal()
+
+})
+```
+
+```{r}
+plotOutput("uninsurance_plot")
+```
+
+Column 
+-------------------------
+
+```{r, echo = FALSE}
+
 ```
 
