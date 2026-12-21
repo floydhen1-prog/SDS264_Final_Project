@@ -20,7 +20,7 @@ library(data.table)
 
 
 ```{r}
-# check that scraping is allowed (Step 0)
+# check that scraping is allowed
 robotstxt::paths_allowed("https://www.kff.org/state-health-policy-data/state-indicator/total-population/?dataView=1&currentTimeframe=0&sortModel=%7B%22colId%22:%22Location%22,%22sort%22:%22asc%22%7D")
 
 # Step 1: read_html()
@@ -44,7 +44,7 @@ insur_data2024 |>
 ```{r}
 # for loop to collect data from kff for 10 years
 
-#creating place for output - list of the 10 datasets
+#creating place for output - list of the 10 dataframes
 output <- list()
 
 #sequencing form 1 to 10
@@ -52,15 +52,16 @@ for (i in 1:10) {
   
   #creating the output table using the html table form above. 
   output[[i]] <- html_table(insur_tables, header = TRUE, fill = TRUE)[[i]] |>
-    #standardize naming
+    #standardize naming, there are duplicates for count versus percent
     clean_names() |>
-    #start for loop at 2024 and go back to 2014
+    
+    #start for loop at 2024 and go back to 2014, because this data starts at 2025
     mutate(year = (2025 - i))
-#making a tible witht he list   
+#making a tibble with the list   
 insur_data <- as_tibble(rbindlist(output)) |>
   
   mutate(year = ifelse(year <= 2020, year - 1, year)) |>
-# Year 2020 is missing for insurance data
+# Year 2020 is missing for insurance data, we have to shift the years back
   
   #rename variables ot be more descriptive
   rename("population" = total_2,
@@ -114,12 +115,12 @@ for (i in 2:12) {
   output[[i]] <- html_table(health_tables, header = TRUE, fill = TRUE)[[i]] |>
     #standardize names
     clean_names() |>
-    #start at 2024 and go to 10 years back: 2014
+    #start at 2024 and go to 10 years back: 2014, this html table starts at 2026
     mutate(year = (2026 - i))
   
   #use rbind list to create a tibble form the list of sets 
 health_data <- as_tibble(rbindlist(output)) |>
-  #filter out territories
+  #filter out territories unique to this data
   filter(!(location %in% c("Guam", "U.S. Virgin Islands"))) |>
   
   #rename to be more descriptive
@@ -145,6 +146,7 @@ health_data
 ```{r}
 #join health data and insurance data by the variables clocationand year
 joined_data <- left_join(health_data, insur_data, join_by("location", "year")) |>
+  
   #make the numeric varbles data types numeric
   mutate(poor_health_all_percent = as.numeric(poor_health_all_percent),
          poor_health_white_percent = as.numeric(poor_health_white_percent),
@@ -226,12 +228,12 @@ census_county_data <- function(year, variables) {
 cleaning
 
 ```{r}
-#output is a list
+#output is a list of dataframes
 output <- list()
 
 #iterate from 2014 to 2024
 for (i in 2014:2024) {       
-  #scapre data for year 2014 through 2024 for the following variables
+  #scape data for year 2014 through 2024 for the following variables
   output[[i]] <- census_county_data(year = i, variables = c("B01003_001", "B19013_001",
 "B27010_017", 
     "B27010_033", 
@@ -247,12 +249,14 @@ for (i in 2014:2024) {
 "B27010_018",
 "B27010_034",
 "B27010_051")) |>
+# Every iteration will be a dataframe, the output will be a list, we will bind each of the dataframes into a single tibble    
+    
 #column year is equal to i: the year iterated through
     mutate(year = i)
   
   # bind together all lists to make a tibble
 county_data <- as_tibble(rbindlist(output)) |>
-  #select important colums and take out the margin of error column
+  #select important columns and take out the margin of error column
   select(
     NAME,
     GEOID,
@@ -280,10 +284,10 @@ county_data <- as_tibble(rbindlist(output)) |>
     county_pop_35_64 = B27010_034E,
     county_pop_65_plus = B27010_051E
   ) |>
-  #remove the state formt he county columns
+  #remove the state format from the county columns
   mutate(
     county = str_remove(NAME, ", .*"),
-    #remove the county formt he state column
+    #remove the county format from the state column
     state = str_remove(NAME, ".*, "),
     #create a sum off all the number of people without insurance for all age groups
     county_no_health = (
@@ -303,7 +307,7 @@ county_data <- as_tibble(rbindlist(output)) |>
   
 
 }
-#outplut the collected and cleaned census dataset
+#output the collected and cleaned census dataset
 county_data
 
 ```
@@ -316,8 +320,9 @@ Data for county maps:
 
 
 ```{r}
-#join the joined kff dataset witht he census set by the state
+#join the joined kff dataset with the census set by the state
 complete_data <- left_join(county_data, joined_data, join_by("year", "state" == "location")) |>
+  
   #rename pop to state population to be more descriptive
   rename("state_population" = population)
 ```
@@ -331,9 +336,12 @@ Data for interactive state maps:
 #store sates sf dataset and prepare to join. This has geometry to be used for the state level data
 states_sf <- 
   read_sf("https://rstudio.github.io/leaflet/json/us-states.geojson") |>
+
   #rename geography to state geography to not be confused with the county geography
+  
   rename("state_geometry" = geometry) |>
-  #select relevant categories that will beused for mapping
+  
+  #select relevant categories that will be used for mapping
   select(name, state_geometry)
 
 #joining complete dataset created previously with the state level geography so that the states can be mapped out with the health variables
@@ -415,3 +423,12 @@ animate(scatterplot, renderer = gifski_renderer())
 #saving the most recent animation(which was the one above to the gif name and into my gif folder)
 #anim_save("No_health_scatter.gif", animation = last_animation(), path = "/Users/ronan/RStudio/Final_Project/Gif")
 ```
+
+
+```{r}
+#write_csv(complete_data, "C:/Users/floyd/OneDrive/Documents/SDS264_Final_Project/Data/complete_data.csv")
+
+# We won't use this version for mapping, but this will remain on our github repo.
+```
+
+
