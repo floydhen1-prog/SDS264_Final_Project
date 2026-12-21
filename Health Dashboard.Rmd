@@ -48,7 +48,7 @@ About
 Row
 ---------------
 
-### Project Overview {.no-title data-width=600}
+### Project Overview { data-width=600}
 
 **Authors**
 
@@ -56,9 +56,9 @@ Henry Floyd and Ronan Jenkins
 
 **Background Information**
 
-As our final project, we want to investigate health disparities nationally, with a focus on race, age, and geographic location. The metrics for health we utalize have to do with insurance and health indicators. Since we both have a special interest in health data, we were excited to use our new found skills to examine the data in a dynamic way. 
+As our final project, we wanted to investigate health disparities nationally, with a focus on race, age, and geographic location. The metrics for health we utalized have to do with insurance and health indicators. Since we both have a special interest in health data, we were excited to use our new found skills to examine the data in a dynamic way. 
 
-Our data was compiled form two main sources. Our state level health data was scraped from the KFF website. The remaining data including the county level variables were pulled from the U.S. Census. We joined these two sets to create a complete set form the years 2014 to 2024. 
+Our data was compiled form two main sources. Our state level health data was scraped from the KFF website. The remaining data including the county level variables were pulled from the U.S. Census. We joined these two sets to create a complete set for the years 2014 to 2024. 
 
 **Sources**
 
@@ -69,7 +69,7 @@ Click on the links to explore our data sources
 
 If you would like to look at our code, you can do so here: [GitHub](https://github.com/floydhen1-prog/SDS264_Final_Project)
 
-### {.no-title data-width=400}
+### { data-width=400}
 
 ```{r, echo=FALSE}
 
@@ -80,6 +80,12 @@ renderImage({
   })
 ```
 
+Conclusion
+==========================
+
+### Final Thoughts
+
+Our motivation for choosing to focus on insurance is because of the final 
 
 
 County Insurance
