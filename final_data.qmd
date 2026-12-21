@@ -1,0 +1,437 @@
+---
+title: "final project for loops"
+format: html
+editor: visual
+editor_options: 
+  chunk_output_type: console
+---
+
+```{r}
+#| include: FALSE
+
+library(tidyverse)
+library(rvest)
+library(polite)
+library(janitor)
+library(tigris)
+library(sf)
+library(data.table)
+```
+
+
+```{r}
+# check that scraping is allowed
+robotstxt::paths_allowed("https://www.kff.org/state-health-policy-data/state-indicator/total-population/?dataView=1&currentTimeframe=0&sortModel=%7B%22colId%22:%22Location%22,%22sort%22:%22asc%22%7D")
+
+# Step 1: read_html()
+insur <- read_html("https://www.kff.org/state-health-policy-data/state-indicator/total-population/?dataView=1&currentTimeframe=0&sortModel=%7B%22colId%22:%22Location%22,%22sort%22:%22asc%22%7D")
+
+# 2: html_nodes()
+insur_tables <- html_nodes(insur, css = "table") 
+insur_tables  # have to guesstimate which table contains climate info
+
+# 3: html_table()
+html_table(insur_tables, header = TRUE, fill = TRUE)    # find the right table
+insur_data2024 <- html_table(insur_tables, header = TRUE, fill = TRUE)[[1]] 
+
+#standardize variables names to reduce messy data
+
+insur_data2024 |>
+  clean_names()
+  
+```
+
+```{r}
+# for loop to collect data from kff for 10 years
+
+#creating place for output - list of the 10 dataframes
+output <- list()
+
+#sequencing form 1 to 10
+for (i in 1:10) {       
+  
+  #creating the output table using the html table form above. 
+  output[[i]] <- html_table(insur_tables, header = TRUE, fill = TRUE)[[i]] |>
+    #standardize naming, there are duplicates for count versus percent
+    clean_names() |>
+    
+    #start for loop at 2024 and go back to 2014, because this data starts at 2025
+    mutate(year = (2025 - i))
+#making a tibble with the list   
+insur_data <- as_tibble(rbindlist(output)) |>
+  
+  mutate(year = ifelse(year <= 2020, year - 1, year)) |>
+# Year 2020 is missing for insurance data, we have to shift the years back
+  
+  #rename variables ot be more descriptive
+  rename("population" = total_2,
+         "employer_insur_percent" = employer,
+         "non_group_insur_percent" = non_group,
+         "medicaid_percent" = medicaid,
+         "medicare_percent" = medicare,
+         "military_insur_percent" = military,
+         "uninsured_percent" = uninsured,
+         
+         "employer_insur_count" = employer_2,
+         "non_group_insur_count" = non_group_2,
+         "medicaid_count" = medicaid_2,
+         "medicare_count" = medicare_2,
+         "military_insur_count" = military_2,
+         "uninsured_count" = uninsured_2) |>
+  
+  #select relevant variables
+  select(location, year, population, employer_insur_percent:uninsured_count, -total)
+
+}
+#output table
+insur_data
+
+```
+
+```{r}
+# second kff dataset
+
+#input html of table
+health <- read_html("https://www.kff.org/state-health-policy-data/state-indicator/percent-of-adults-reporting-fair-or-poor-health-status-by-raceethnicity/?currentTimeframe=1&selectedDistributions=all-adults&sortModel=%7B%22colId%22:%22Location%22,%22sort%22:%22asc%22%7D")
+
+# 2: html_nodes()
+health_tables <- html_nodes(health, css = "table") 
+health_tables  # have to guesstimate which table contains climate info
+
+# 3: html_table()
+html_table(health_tables, header = TRUE, fill = TRUE)    # find the right table
+health_data2024 <- html_table(health_tables, header = TRUE, fill = TRUE)[[2]]
+health_data2024
+```
+
+
+```{r}
+#output will be a list of datasets
+output <- list()
+
+#will iterate for 10 sets (years)
+for (i in 2:12) {       
+  #adding table from each year to the outputs to create the list (from above tablel scraping)
+  output[[i]] <- html_table(health_tables, header = TRUE, fill = TRUE)[[i]] |>
+    #standardize names
+    clean_names() |>
+    #start at 2024 and go to 10 years back: 2014, this html table starts at 2026
+    mutate(year = (2026 - i))
+  
+  #use rbind list to create a tibble form the list of sets 
+health_data <- as_tibble(rbindlist(output)) |>
+  #filter out territories unique to this data
+  filter(!(location %in% c("Guam", "U.S. Virgin Islands"))) |>
+  
+  #rename to be more descriptive
+  rename("poor_health_all_percent" = all_adults,
+         "poor_health_white_percent" = white,
+         "poor_health_black_percent" = black,
+         "poor_health_hispanic_percent" = hispanic,
+         "poor_health_asian_percent" = asian_native_hawaiian_or_pacific_islander,
+         "poor_health_american_indian_percent" = american_indian_or_alaska_native,
+         "poor_health_other_percent" = other
+         ) |>
+  #select relevant columns
+  select(location, year, poor_health_all_percent:poor_health_other_percent)
+
+}
+
+#output final table
+health_data
+```
+
+
+
+```{r}
+#join health data and insurance data by the variables clocationand year
+joined_data <- left_join(health_data, insur_data, join_by("location", "year")) |>
+  
+  #make the numeric varbles data types numeric
+  mutate(poor_health_all_percent = as.numeric(poor_health_all_percent),
+         poor_health_white_percent = as.numeric(poor_health_white_percent),
+         poor_health_black_percent = as.numeric(poor_health_black_percent),
+         poor_health_hispanic_percent = as.numeric(poor_health_hispanic_percent),
+         poor_health_asian_percent = as.numeric(poor_health_asian_percent),
+         poor_health_american_indian_percent = as.numeric(poor_health_american_indian_percent),
+         poor_health_other_percent = as.numeric(poor_health_other_percent),
+         military_insur_percent = as.numeric(military_insur_percent),
+         military_insur_count = as.numeric(military_insur_count)
+  )
+```
+
+
+
+
+
+```{r}
+# Saving my census API
+census_api_key <- "81d626db7214b14095fea9f215a77ec9052f03b1"
+
+
+```
+
+```{r}
+# adding api key to tidy census so I can use it
+tidycensus::census_api_key(
+  "81d626db7214b14095fea9f215a77ec9052f03b1",
+  install = TRUE, 
+  overwrite = TRUE
+)
+```
+
+```{r}
+#restarting to save in enviroment
+readRenviron("~/.Renviron")
+```
+
+```{r}
+# using this to create a set of all variables and the code I have to use to pull variable
+acs_variables <- tidycensus::load_variables(
+  year = 2024,
+  dataset = "acs5",
+  cache = TRUE
+)
+
+# viewing all codes 
+View(acs_variables)
+
+#filtering variables by keywords b/c there a lot of them
+acs_variables |>
+  filter(str_detect(concept, ".*[Hh]ealth.*")) |>
+  select(name, label, concept) 
+```
+
+Pulling data
+```{r}
+# function to scrape census for the past 10 years 
+census_county_data <- function(year, variables) {
+  #using tidycensus to pull data
+  tidycensus::get_acs(
+    year = year,
+    # the geographic marker is county
+    geography = "county",
+    variables = variables,
+    output = "wide",
+    # keeping geometry for later mapping
+    geometry = TRUE,
+    show_call = TRUE, # see resulting query
+    #using the key previously stored above 
+    key = census_api_key
+) |>
+    #create a column for year
+    mutate(year = year)
+}
+
+```
+
+cleaning
+
+```{r}
+#output is a list of dataframes
+output <- list()
+
+#iterate from 2014 to 2024
+for (i in 2014:2024) {       
+  #scape data for year 2014 through 2024 for the following variables
+  output[[i]] <- census_county_data(year = i, variables = c("B01003_001", "B19013_001",
+"B27010_017", 
+    "B27010_033", 
+    "B27010_050", 
+    "B27010_066",
+    "B18101A_001", 
+    "B18101B_001", 
+    "B18101C_001", 
+    "B18101D_001", 
+    "B18101F_001", 
+    "B18101I_001",
+"B27010_002",
+"B27010_018",
+"B27010_034",
+"B27010_051")) |>
+# Every iteration will be a dataframe, the output will be a list, we will bind each of the dataframes into a single tibble    
+    
+#column year is equal to i: the year iterated through
+    mutate(year = i)
+  
+  # bind together all lists to make a tibble
+county_data <- as_tibble(rbindlist(output)) |>
+  #select important columns and take out the margin of error column
+  select(
+    NAME,
+    GEOID,
+    contains("E"),
+    geometry,
+    year
+    #renaming variables to be descriptive
+    #use this as key for what each variable means
+  ) |>
+  rename(
+    county_pop = B01003_001E,
+    county_med_income = B19013_001E,
+    county_no_health_under_19 = B27010_017E,
+    county_no_health_19_34 = B27010_033E,
+    county_no_health_35_64 = B27010_050E,
+    county_no_health_65_plus = B27010_066E,
+    county_white_pop = B18101A_001E,
+    county_black_pop = B18101B_001E,
+    county_native_pop = B18101C_001E,
+    county_asian_pop = B18101D_001E,
+    county_hispanic_pop = B18101I_001E,
+    county_other_race_pop = B18101F_001E,
+    county_pop_under_19 = B27010_002E,
+    county_pop_19_34 = B27010_018E,
+    county_pop_35_64 = B27010_034E,
+    county_pop_65_plus = B27010_051E
+  ) |>
+  #remove the state format from the county columns
+  mutate(
+    county = str_remove(NAME, ", .*"),
+    #remove the county format from the state column
+    state = str_remove(NAME, ".*, "),
+    #create a sum off all the number of people without insurance for all age groups
+    county_no_health = (
+      county_no_health_under_19 + 
+        county_no_health_19_34 + 
+        county_no_health_35_64 + 
+        county_no_health_65_plus
+      ),
+    #divide by the total population to get the proportion w/o insurance
+    county_no_health_prop = (county_no_health/county_pop),
+    #use the same strategy for all the following coulms to create the proportion for each age group
+    county_prop_no_health_under_19 = round(county_no_health_under_19 / county_pop_under_19,3),
+    county_prop_no_health_19_34 = round(county_no_health_19_34 / county_pop_19_34,3),
+    county_prop_no_health_35_64 = round(county_no_health_35_64 / county_pop_35_64, 3),
+    county_prop_no_health_65_plus = round(county_no_health_65_plus / county_pop_65_plus, 3)
+)
+  
+
+}
+#output the collected and cleaned census dataset
+county_data
+
+```
+
+
+
+
+
+Data for county maps:
+
+
+```{r}
+#join the joined kff dataset with the census set by the state
+complete_data <- left_join(county_data, joined_data, join_by("year", "state" == "location")) |>
+  
+  #rename pop to state population to be more descriptive
+  rename("state_population" = population)
+```
+
+
+
+Data for interactive state maps:
+
+
+```{r}
+#store sates sf dataset and prepare to join. This has geometry to be used for the state level data
+states_sf <- 
+  read_sf("https://rstudio.github.io/leaflet/json/us-states.geojson") |>
+
+  #rename geography to state geography to not be confused with the county geography
+  
+  rename("state_geometry" = geometry) |>
+  
+  #select relevant categories that will be used for mapping
+  select(name, state_geometry)
+
+#joining complete dataset created previously with the state level geography so that the states can be mapped out with the health variables
+complete_data2 <- left_join(complete_data, states_sf, join_by("state" == "name"))
+```
+
+
+```{r, include = FALSE}
+# some references that helped me when working on this gif
+# https://gganimate.com/reference/renderers.html
+#https://gganimate.com/reference/anim_save.html
+
+#saving gif to name so that it could be animated later
+scatterplot <- complete_data |>
+  #filter for just 2024 so that their is not too muc h data more specific
+  filter(year == 2024) |>
+  #saving ages as a row number so that the order will stay correct after pivoting 
+  mutate(age_type = row_number()) |>
+  #pivot data so that all the proportions of insurance by age group is all in one column, so that the animation can go through all the data within one variable
+  pivot_longer(
+    cols = c(
+      county_no_health_prop, 
+      county_prop_no_health_under_19, 
+      county_prop_no_health_19_34, 
+      county_prop_no_health_35_64, 
+      county_prop_no_health_65_plus),
+    #put the variable names in the new variable age_range
+    names_to = "age_range", 
+    #put the proportions into another column called proportion
+    values_to = "prop" ) |>
+  #take out any nas from median income and prop in case they mess with the scatterplot
+  filter(!is.na(county_med_income), 
+         !is.na(prop)
+         ) |>
+  #mutate age range, levels, and labels to a factor so that they can be iterated through. 
+  mutate(
+    #make sure age range is a character var
+    age_range = factor(   
+      age_range,
+      #list the levels needed in the animation in the order they will be shown
+      levels = c(
+        "county_no_health_prop",
+        "county_prop_no_health_under_19",
+        "county_prop_no_health_19_34",
+        "county_prop_no_health_35_64",
+        "county_prop_no_health_65_plus" ),
+      # renaming the levels by adding a label to them. The label's are in the same order as they levels so that they line up
+      labels = c(
+        "All Ages",
+        "Under 19",
+        "19–34",
+        "35–64",
+        "65+" ))) |>
+  #creating the actual code for the animation
+  #income is on x axis, the prop unisured is on y, I group all they data by the age type so that is stays in the proper order, the color is the age range or age group
+  ggplot(aes(x = county_med_income, y = prop, group = age_type, color = age_range)) +
+  #make a scaterplot and specify the dots
+  geom_point(size = 4, alpha = 0.8) +
+  #transition berween the age group levels given before
+  transition_states(
+    states = age_range,
+    #dictate length of time to transition 2 times as long transitioning as it does on the full level data 
+    transition_length = 2,
+    state_length = 1 ) +
+  #create labs for axis and title
+  labs(
+    title = "Proportion Uninsured by Median Income",
+    subtitle = "Per County in 2024",
+    color = "Age Range",
+    x = "Median Income",
+    y = "Proportion Uninsured"
+  )
+#use the output to create an animation using the package gifski given before
+animate(scatterplot, renderer = gifski_renderer())
+
+```
+
+```{r, include = FALSE}
+#saving the most recent animation(which was the one above to the gif name and into my gif folder)
+#anim_save("No_health_scatter.gif", animation = last_animation(), path = "/Users/ronan/RStudio/Final_Project/Gif")
+```
+
+
+```{r}
+github_data <- complete_data |>
+  select(-geometry)
+
+#write_csv(github_data, "C:/Users/floyd/OneDrive/Documents/SDS264_Final_Project/Data/complete_data.csv")
+
+# We won't use this version for mapping, but this will remain on our github repo.
+```
+
+

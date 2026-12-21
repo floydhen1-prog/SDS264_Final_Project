@@ -426,7 +426,10 @@ animate(scatterplot, renderer = gifski_renderer())
 
 
 ```{r}
-#write_csv(complete_data, "C:/Users/floyd/OneDrive/Documents/SDS264_Final_Project/Data/complete_data.csv")
+github_data <- complete_data |>
+  select(-geometry)
+
+#write_csv(github_data, "C:/Users/floyd/OneDrive/Documents/SDS264_Final_Project/Data/complete_data.csv")
 
 # We won't use this version for mapping, but this will remain on our github repo.
 ```
