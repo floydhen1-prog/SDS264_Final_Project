@@ -1,9 +1,12 @@
 ---
 title: "State Statistics Dashboard"
 runtime: shiny
+theme:
+    version: 5
+    bootswatch: lux
 output: 
   flexdashboard::flex_dashboard:
-    theme: yeti
+  
 ---
 
 
@@ -61,7 +64,7 @@ complete_data3 |>
 
 
 
-Interactive State Insurance Map
+Interactive State Insurance Type Map
 ==========================
 
 
@@ -106,12 +109,12 @@ complete_data4 <- complete_data3 |>
   mutate(label = str_c(
       "The percent of ", 
       state, 
-      " on ", input$var, " in ", input$year, " is ", 
+      " on ", input$var, " in ", input$year, " was ", 
       (interest_var * 100), "%")) |>
   st_as_sf()
 
 
-pal <-  colorNumeric("YlOrRd", complete_data4$interest_var)
+pal <-  colorNumeric("inferno", complete_data4$interest_var, reverse = TRUE)
 
 
 complete_data4 |>
@@ -119,7 +122,7 @@ complete_data4 |>
   
 leaflet() |>
   addTiles() |>
- setView(lng = -80, lat = 38, 
+ setView(lng = -85, lat = 38, 
             zoom = 4) |>
   addPolygons(
     fillColor = ~pal(interest_var),
@@ -149,7 +152,7 @@ leaflet() |>
 
 
 
-Interactive State Poor Health Status Map
+Interactive State Health Status Map
 ==========================
 
 
@@ -157,93 +160,26 @@ Inputs {.sidebar}
 -------------------------
 
 
-```{r}
-
-```
-
-
-
+Map Inputs
 
 ```{r}
 inputPanel(
   selectInput("healthvar", label = "Poor Health Group:",
-    choices = c("All Poor Health Percent" = "poor_health_all_percent",
-                "White Poor Health Percent" = "poor_health_white_percent",
-                "Black Poor Health Percent" = "poor_health_black_percent",
-                "Hispanic Poor Health Percent" = "poor_health_hispanic_percent",
-                "Asian Poor Health Percent" = "poor_health_asian_percent",
-                "American Indian Poor Health Percent" = "poor_health_american_indian_percent")),
+    choices = c("All Poor Health Percent" = "all Americans",
+                "White Poor Health Percent" = "White Americans",
+                "Black Poor Health Percent" = "Black Americans",
+                "Hispanic Poor Health Percent" = "Hispanic Americans",
+                "Asian Poor Health Percent" = "Asian Americans",
+                "American Indian Poor Health Percent" = "American Indians")),
   sliderTextInput("healthyear", label = "Year",
-              choices = c(2014:2019, 2021:2024), selected = 2024)
+              choices = c(2014:2024), selected = 2024)
 )
 
  
 ```
 
 
-
-Column
---------------------------
-
-```{r}
-renderLeaflet({
-  
-complete_data4 <- complete_data3 |>
-  filter(year == as.numeric(input$healthyear)) |>
-  mutate(interest_var = .data[[input$healthvar]]) |>
-  mutate(label = str_c(
-      "The percent of ", input$healthvar, " in ",
-      state, 
-      " with poor health is ", 
-      interest_var)) |>
-  st_as_sf()
-
-
-pal <-  colorNumeric("YlOrRd", complete_data4$interest_var)
-
-
-complete_data4 |>
-  
-  
-leaflet() |>
-  addTiles() |>
- setView(lng = -80, lat = 38, 
-            zoom = 4) |>
-  addPolygons(
-    fillColor = ~pal(interest_var),
-    
-    weight = 2,
-    opacity = 1,
-    color = "black",
-    dashArray = "3",
-    fillOpacity = 0.7,
-    highlightOptions = highlightOptions(
-      weight = 5,
-      color = "#666",
-      dashArray = "",
-      fillOpacity = 0.7,
-      bringToFront = TRUE),
-      label = ~lapply(complete_data4$label, HTML),
-    
-      labelOptions = labelOptions(
-      style = list("font-weight" = "normal", padding = "3px 8px"),
-      textsize = "15px",
-      direction = "auto")) |>
-      addLegend(pal = pal, values = ~interest_var, opacity = 0.7, title =  str_c("Percentage of ", input$healthvar," in ", input$year, " per State"), position = "bottomright")
-#    position = "bottomright")
-
-})
-```
-
-
-
-```{r}
-# write_csv(health_data, file = "C:/Users/floyd/OneDrive/Documents/SDS264_Final_Project/Media/health_data.csv")
-
-health_data <- read_csv("Media/health_data.csv")
-```
-
-
+Graph Inputs
 
 ```{r}
 inputPanel(
@@ -316,94 +252,6 @@ inputPanel(
 ```
 
 
-```{r}
-
-renderPlot({ 
-  
-complete_data4 <- health_data |>
-  
-  select(location, year, poor_health_all_percent:poor_health_other_percent) |>
-  rename("All" = poor_health_all_percent,
-         "White" = poor_health_white_percent,
-         "Black" = poor_health_black_percent,
-         "Hispanic" = poor_health_hispanic_percent,
-         "Asian" = poor_health_asian_percent,
-         "American Indian" = poor_health_american_indian_percent,
-         "Other" = poor_health_other_percent) |>
- 
-pivot_longer(cols = c(All:Other), names_to = "Race", values_to = "percent_poor_health")  |>
-  mutate(percent_poor_health = as.numeric(percent_poor_health))
-  
-  
-if(input$Race == "All")
-complete_data4 |>
-  
-  filter(Race %in% c("Black", "White", "Asian", "American Indian"),
-         
-         location == input$State) |>
-  
-  
-  ggplot(aes(x = year, y = percent_poor_health, color = Race)) +
-  geom_point() +
-  geom_line()
-  
-
-else if (input$Race != "All")
-complete_data4 |>
-  
-  filter(Race == input$Race,
-         
-         location == input$State) |>
-  
-  
-  ggplot(aes(x = year, y = percent_poor_health, color = Race)) +
-  geom_point() +
-  geom_line()
-   
-  
-})
-
-```
-
-
-
-
-
-
-Interactive County Map Test
-==========================
-
-
-
-```{r}
-# write_rds(complete_data, file = "C:/Users/floyd/OneDrive/Documents/SDS264_Final_Project/Media/complete_data.rds")
-
-complete_data <- read_rds("Media/complete_data.rds")
-```
-
-
-
-
-
-Inputs {.sidebar}
--------------------------
-
-
-
-
-
-```{r}
-inputPanel(
-  selectInput("countyvar", label = "County Variable:",
-    choices = c("Median Income" = "county_med_income",
-                "No Insurance Percent" = "county_no_health_prop")),
-  sliderTextInput("countyyear", label = "Year",
-              choices = c(2014:2024), selected = 2024)
-)
-
- 
-```
-
 
 
 Column
@@ -411,28 +259,34 @@ Column
 
 ```{r}
 renderLeaflet({
-    
-complete_data5 <- complete_data |>
-  filter(year == as.numeric(input$countyyear)) |>
-  mutate(interest_var = .data[[input$countyvar]]) |>
+  
+complete_data4 <- complete_data3 |>
+  filter(year == as.numeric(input$healthyear)) |>
+  rename("all Americans" = poor_health_all_percent,
+         "White Americans" = poor_health_white_percent,
+         "Black Americans" = poor_health_black_percent,
+         "Hispanic Americans" = poor_health_hispanic_percent,
+         "Asian Americans" = poor_health_asian_percent,
+         "American Indians" = poor_health_american_indian_percent) |>
+  mutate(interest_var = .data[[input$healthvar]]) |>
   mutate(label = str_c(
-      "The percent of ", 
-      county, 
-      " on ", input$countyvar, " is ", 
-      interest_var)) |>
+      "The percent of ", input$healthvar, " in ",
+      state, " in ", input$healthyear, 
+      " with poor health was ", 
+      (interest_var * 100), "%")) |>
   st_as_sf()
 
 
-pal <-  colorNumeric("YlOrRd", complete_data5$interest_var)
+pal <-  colorNumeric("inferno", complete_data4$interest_var, reverse = TRUE)
 
 
-complete_data5 |>
+complete_data4 |>
   
   
 leaflet() |>
   addTiles() |>
- setView(lng = -80, lat = 38, 
-            zoom = 4) |>
+ setView(lng = -100, lat = 38, 
+            zoom = 3) |>
   addPolygons(
     fillColor = ~pal(interest_var),
     
@@ -447,14 +301,95 @@ leaflet() |>
       dashArray = "",
       fillOpacity = 0.7,
       bringToFront = TRUE),
-      label = ~lapply(complete_data5$label, HTML),
+      label = ~lapply(complete_data4$label, HTML),
     
       labelOptions = labelOptions(
       style = list("font-weight" = "normal", padding = "3px 8px"),
       textsize = "15px",
       direction = "auto")) |>
-      addLegend(pal = pal, values = ~interest_var, opacity = 0.7, title =  str_c("Percentage of Americans with ", input$countyvar," in ", input$countyyear), position = "bottomright")
-#    position = "bottomright")
+      addLegend(pal = pal, values = ~interest_var, opacity = 0.7, title =  str_c("Percentage of ", input$healthvar," in ", input$year, " per State"), position = "bottomleft", na.label = "Not Collected")
 
 })
 ```
+
+
+
+```{r}
+# write_csv(health_data, file = "C:/Users/floyd/OneDrive/Documents/SDS264_Final_Project/Media/health_data.csv")
+
+health_data <- read_csv("Media/health_data.csv")
+```
+
+
+
+
+
+```{r}
+
+renderPlotly({ 
+  
+complete_data4 <- health_data |>
+  
+  select(location, year, poor_health_all_percent:poor_health_other_percent) |>
+  rename("All" = poor_health_all_percent,
+         "White" = poor_health_white_percent,
+         "Black" = poor_health_black_percent,
+         "Hispanic" = poor_health_hispanic_percent,
+         "Asian" = poor_health_asian_percent,
+         "American Indian" = poor_health_american_indian_percent,
+         "Other" = poor_health_other_percent) |>
+ 
+pivot_longer(cols = c(All:Other), names_to = "Race", values_to = "Percent in Poor Health")  |>
+  mutate(`Percent in Poor Health` = round(as.numeric(`Percent in Poor Health`), digits = 2))
+  
+  
+if(input$Race == "All")
+  
+ggplotly(
+  complete_data4 |>
+  rename("Year" = year) |>
+  filter(Race %in% c("Black", "White", "Asian", "American Indian"),
+         location == input$State) |>
+  filter(!is.na(`Percent in Poor Health`)) |>
+   mutate(Race = fct_reorder(Race, desc(`Percent in Poor Health`))) |>
+  
+  
+  ggplot(aes(x = Year, y = `Percent in Poor Health`, color = Race)) +
+ 
+  geom_line() +
+  scale_color_economist() +
+  theme_bw()
+  
+) |>
+  layout(hovermode="x unified")
+
+
+else if (input$Race != "All")
+  
+ggplotly(
+  complete_data4 |>
+  
+  filter(Race == input$Race,
+         
+         location == input$State) |>
+  
+  
+  ggplot(aes(x = year, y = `Percent in Poor Health`, color = Race)) +
+  
+  geom_line() +
+    scale_color_economist() +
+  theme_bw()
+  
+) |>
+  
+  layout(hovermode="x unified")
+
+  
+})
+
+```
+
+
+
+
+
