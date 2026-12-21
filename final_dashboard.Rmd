@@ -1,0 +1,760 @@
+---
+title: "Geographical Healthcare Disparities"
+output:
+  flexdashboard::flex_dashboard:
+    orientation: rows
+    vertical_layout: scroll
+    theme: journal
+runtime: shiny
+---
+
+
+About
+==========================
+
+Row
+---------------
+
+### Project Overview {.no-title data-width=600}
+
+**Authors**
+
+Henry Floyd and Ronan Jenkins
+
+**Dashboard Information**
+
+As our final project, we want to investigate health disparities nationally, with a focus on race, age, and geography. The metrics for health we utilize are insurance type and self-reported general health statuses. Since we both have a special interest in health data, we were excited to use our SDS 264 skills to examine the data in a dynamic way. 
+
+Our data was compiled from two main sources; Our state level health data was scraped from the KFF website, and the remaining data including the county level variables were pulled via API from the U.S. Census. We joined these two sets to create a complete set from the years 2014 to 2024. 
+
+**Sources**
+
+Click on the links to explore our data sources
+
+- [Census](https://www.census.gov/)
+- [KFF](https://www.kff.org/)
+
+If you would like to look at our code, you can do so here: [GitHub](https://github.com/floydhen1-prog/SDS264_Final_Project)
+
+### {.no-title data-width=400}
+
+```{r, echo=FALSE}
+
+renderImage({
+    # Return a list
+    list(src = "Images/health_icon.png",
+         alt = "This is alternate text", width = 400, height = 400)
+  })
+```
+
+
+```{r, echo=FALSE}
+library(tidyverse)
+library(stringr)
+library(rvest)
+library(httr)
+library(ggplot2)
+library(readr)
+library(plotly)
+library(flexdashboard)
+library(ggthemes)
+library(janitor)
+
+library(leaflet)
+library(htmltools)
+library(glue)
+library(shinyWidgets)
+library(ggridges)
+
+library(gganimate)
+library(gifski)
+
+library(tigris)
+library(sf)
+library(data.table)
+
+
+complete_data3 <- read_rds("Media/complete_data3.rds")
+
+# We wrote this to our local project folders on our laptops, because the files were too large to push to github. This data comes from our original data tidying .qmd. We had to write it in the .rds format as to retain the geometry columns when writing and reading it, as write_csv() and read_csv() did not retain the variable type.
+
+# write_rds(complete_data3, file = "C:/Users/floyd/OneDrive/Documents/SDS264_Final_Project/Media/complete_data3.rds")
+
+```
+
+
+```{r}
+pink_palette <- c("darkred", "red", "pink")
+
+# Here is our custom palette!
+```
+
+
+
+
+Insurance Type by State
+==========================
+
+
+Inputs {.sidebar}
+-------------------------
+
+
+```{r}
+inputPanel(
+  selectInput("var", label = "State Variable:",
+    choices = c("Medicaid Percent" = "Medicaid",
+                "Medicare Percent" = "Medicare",
+                "Employer Insurance Percent" = "Employer Insurance",
+                "No Insurance Percent" = "No Insurance",
+                "Military Insurance Percent" = "Military Insurance",
+                "Non-group Insurance Percent" = "Non-group Insurance")),
+  sliderTextInput("year", label = "Year",
+              choices = c(2014:2019, 2021:2024), selected = 2024)
+)
+# We are using a slider that displays text rather than integers, as the year 2020 is missing and the numeric slider does not offer a way to skip values. We had to install the `shinyWidgets` package, which we found from the project examples.
+
+# We want to select various insurance types for the user to choose from. We will be naming these as they will appear in the HTML label.
+ 
+```
+
+
+
+Column
+--------------------------
+
+```{r}
+renderLeaflet({
+# render leaflet instead of render plot  
+  
+# In order to make labeling and palette creation easier, we actually created a new dataset each time within the render function. This allowed us to mutate a new 'interest_var', so that we did not run into errors pulling the specific column from the original dataset each time.  
+  
+  
+complete_data4 <- complete_data3 |>
+  
+  rename("Medicaid" = medicaid_percent,
+         "Medicare" = medicare_percent,
+         "Employer Insurance" = employer_insur_percent,
+         "No Insurance" = uninsured_percent,
+         "Military Insurance" = military_insur_percent,
+         "Non-group Insurance" = non_group_insur_percent
+         ) |>
+  
+# These were renamed to match the input names, so that the labels are clear and concise.
+  
+  filter(year == as.numeric(input$year)) |>
+# Text slider reads as a character  
+  
+  mutate(interest_var = .data[[input$var]]) |>
+  mutate(label = str_c(
+      "The percent of ", 
+      state, 
+      " on ", input$var, " in ", input$year, " was ", 
+      (interest_var * 100), "%")) |>
+# Mutating a variable of interest allows us to pull values from the dataset without referencing the input values 
+  
+  st_as_sf()
+# The geometry kept getting lost or out of order, so this function makes the dataset ready to be read with special features.
+
+
+pal <-  colorNumeric(palette = pink_palette, complete_data4$interest_var, reverse = TRUE)
+
+# Our custom palette is applied, our interest variable allows us to create a numeric scale without referencing the input value
+
+
+complete_data4 |>
+  
+  
+leaflet() |>
+  addTiles() |>
+ setView(lng = -85, lat = 38, 
+            zoom = 4) |>
+  addPolygons(
+    fillColor = ~pal(interest_var),
+# We will continue to use this method throughout the document to not have to reference the input table
+    
+    weight = 2,
+    opacity = 1,
+    color = "black",
+    dashArray = "3",
+    fillOpacity = 0.7,
+    highlightOptions = highlightOptions(
+      weight = 5,
+      color = "#666",
+      dashArray = "",
+      fillOpacity = 0.7,
+      bringToFront = TRUE),
+      label = ~lapply(complete_data4$label, HTML),
+# We are actually creating the label inside the leaflet function.
+    
+      labelOptions = labelOptions(
+      style = list("font-weight" = "normal", padding = "3px 8px"),
+      textsize = "15px",
+      direction = "auto")) |>
+      addLegend(pal = pal, values = ~interest_var, opacity = 0.7, title =  str_c("Percentage of Americans with ", input$var," in ", input$year), position = "bottomright")
+
+})
+```
+
+Row
+-----------------------
+
+### This plot visualizes the proportions of Americans with different insurance types in the United States over time. Users can cycle between the percent of a state on Medicaid (the government subsidized plan for those in poverty and disability), Medicare (the social service for those 65+), employer insurance, non-group insurance, military insurance, and the lack of any insurance. Several relationships may emerge over time. For example, the proportion of people on Medicaid over time has increased in many states, likely due to the expansions in the Affordable Care Act. Standout states like New Mexico in 2024 have a third of its population on Medicaid. Many states also increase the proportion of those on Medicare, due to a rising amount of the population who are 65+. Fortunately, this correlates with a decrease of those uninsured since 2024, in general. Minnesota boasts a very low statewide average of around 5%, while states like Texas can climb to over 16%. This can be explored further in our breakdown of uninsurance by counties. This plot illustrates that employer insurance is the most consistently utilized over time, as most people in America access their coverage in this way. 
+
+
+State Health Statuses
+==========================
+
+
+Inputs {.sidebar}
+-------------------------
+
+
+Map Inputs
+
+```{r}
+inputPanel(
+  selectInput("healthvar", label = "Poor Health Group:",
+    choices = c("All Poor Health Percent" = "all Americans",
+                "White Poor Health Percent" = "White Americans",
+                "Black Poor Health Percent" = "Black Americans",
+                "Hispanic Poor Health Percent" = "Hispanic Americans",
+                "Asian Poor Health Percent" = "Asian Americans",
+                "American Indian Poor Health Percent" = "American Indians")),
+  sliderTextInput("healthyear", label = "Year",
+              choices = c(2014:2024), selected = 2024)
+)
+
+# This input panel selects races and years for our health status disparity map.
+
+# This scale actually contains 2020, but we liked the look of the slider text input so much that we kept it consistent for all plots.
+ 
+```
+
+
+Graph Inputs
+
+```{r}
+inputPanel(
+  selectInput("Race", label = "Race",
+    choices = c("All" = "All",
+                "White" = "White",
+                "Black" = "Black",
+                "Hispanic" = "Hispanic",
+                "Asian" = "Asian",
+                "American Indian" = "American Indian",
+                "Other" = "Other")),
+  
+  selectInput("State", label = "State",
+    choices = c("United States" = "United States",
+                "Alabama" = "Alabama",
+                "Alaska" = "Alaska",
+                "Arizona" = "Arizona",
+                "Akansas" = "Arkansas",
+                "California" = "California",
+                "Colorado" = "Colorado",
+                "Connecticut" = "Connecticut",
+                "Delaware" = "Delaware",
+                "District of Columbia" = "District of Columbia",
+                "Florida" = "Florida",
+                "Georgia" = "Georgia",
+                "Hawaii" = "Hawaii",
+                "Idaho" = "Idaho",
+                "Illinois" = "Illinois",
+                "Indiana" = "Indiana",
+                "Iowa" = "Iowa",
+                "Kansas" = "Kansas",
+                "Kentucky" = "Kentucky",
+                "Louisiana" = "Louisiana",
+                "Maine" = "Maine",
+                "Maryland" = "Maryland",
+                "Massachusetts" = "Massachusetts",
+                "Michigan" = "Michigan",
+                "Minnesota" = "Minnesota",
+                "Mississippi" = "Mississippi",
+                "Missouri" = "Missouri",
+                "Montana" = "Montana",
+                "Nebraska" = "Nebraska",
+                "Nevada" = "Nevada",
+                "New Hampshire" = "New Hampshire",
+                "New Jersey" = "New Jersey",
+                "New Mexico" = "New Mexico",
+                "New York" = "New York",
+                "North Carolina" = "North Carolina",
+                "North Dakota" = "North Dakota",
+                "Ohio" = "Ohio",
+                "Oklahoma" = "Oklahoma",
+                "Oregon" = "Oregon",
+                "Pennsylvania" = "Pennsylvania",
+                "Rhode Island" = "Rhode Island",
+                "South Carolina" = "South Carolina",
+                "South Dakota" = "South Dakota",
+                "Tennessee" = "Tennessee",
+                "Texas" = "Texas",
+                "Utah" = "Utah",
+                "Vermont" = "Vermont",
+                "Virginia" = "Virginia",
+                "Washington" = "Washington",
+                "West Virginia" = "West Virginia",
+                "Wisconsin" = "Wisconsin",
+                "Wyoming" = "Wyoming",
+                "Puerto Rico" = "Puerto Rico"))
+)
+
+# This panel selects states and races for our disparities time-based graph. We write it directly after so that both panels are in the same left-hand column
+ 
+```
+
+
+
+
+Column
+--------------------------
+
+```{r}
+renderLeaflet({
+  
+complete_data4 <- complete_data3 |>
+  filter(year == as.numeric(input$healthyear)) |>
+  rename("all Americans" = poor_health_all_percent,
+         "White Americans" = poor_health_white_percent,
+         "Black Americans" = poor_health_black_percent,
+         "Hispanic Americans" = poor_health_hispanic_percent,
+         "Asian Americans" = poor_health_asian_percent,
+         "American Indians" = poor_health_american_indian_percent) |>
+  mutate(interest_var = .data[[input$healthvar]]) |>
+  mutate(label = str_c(
+      "The percent of ", input$healthvar, " in ",
+      state, " in ", input$healthyear, 
+      " with poor health was ", 
+      (interest_var * 100), "%")) |>
+  st_as_sf()
+
+# The same techniques are applied: creating a new dataset that has a variable of interest so we can stop referencing the input values, we can rename the columns to be legible for the label, and we can create the label dynamically as the input changes
+
+pal <-  colorNumeric(palette = pink_palette, complete_data4$interest_var, reverse = TRUE)
+
+
+complete_data4 |>
+  
+  
+leaflet() |>
+  addTiles() |>
+ setView(lng = -100, lat = 38, 
+            zoom = 3) |>
+  addPolygons(
+    fillColor = ~pal(interest_var),
+    
+    weight = 2,
+    opacity = 1,
+    color = "black",
+    dashArray = "3",
+    fillOpacity = 0.7,
+    highlightOptions = highlightOptions(
+      weight = 5,
+      color = "#666",
+      dashArray = "",
+      fillOpacity = 0.7,
+      bringToFront = TRUE),
+      label = ~lapply(complete_data4$label, HTML),
+    
+      labelOptions = labelOptions(
+      style = list("font-weight" = "normal", padding = "3px 8px"),
+      textsize = "15px",
+      direction = "auto")) |>
+      addLegend(pal = pal, values = ~interest_var, opacity = 0.7, title =  str_c("Percentage of ", input$healthvar," in ", input$year, " per State"), position = "bottomleft", na.label = "Not Collected")
+
+})
+```
+
+Row
+-------------------
+This interactive map describes the self reported poor health status of different races in the United States across time. In general, across all races, state populations reported higher percentages of poor health as time increased. White Americans were typically the most consistently reached, while many races, especially Asian Americans and American Indians, were underreported. Despite this, trends between races and geography were observed. Black Americans consistently reported higher rates of poor health status, and all percentages were higher in the South. American Indians reported the worst health statuses, especially in states like Texas in 2024 with almost 50% reporting as such. The areas of this map that show more negative percieved health statuses align with the previous map's demonstration of uninsurance rates. 
+
+```{r}
+# write_csv(health_data, file = "C:/Users/floyd/OneDrive/Documents/SDS264_Final_Project/Media/health_data.csv")
+
+health_data <- read_csv("Media/health_data.csv")
+
+# This map doesn't need geometry, so we use a regular old cvs, that is actually an unjoined version of the original health status dataset. This negates unneccesary information, and retains the "United States" row for each year that is usually removed with a join.
+```
+
+Row
+---------------------
+
+
+```{r}
+
+renderPlotly({ 
+  
+# render plotly rather than render static plot  
+  
+complete_data4 <- health_data |>
+  
+  select(location, year, poor_health_all_percent:poor_health_other_percent) |>
+  rename("All" = poor_health_all_percent,
+         "White" = poor_health_white_percent,
+         "Black" = poor_health_black_percent,
+         "Hispanic" = poor_health_hispanic_percent,
+         "Asian" = poor_health_asian_percent,
+         "American Indian" = poor_health_american_indian_percent,
+         "Other" = poor_health_other_percent) |>
+ 
+pivot_longer(cols = c(All:Other), names_to = "Race", values_to = "Percent in Poor Health")  |>
+  
+# we want to lengthen our dataset so that race is a single variable rather than multiple
+  
+  mutate(`Percent in Poor Health` = round(as.numeric(`Percent in Poor Health`), digits = 2))
+  
+  
+if (input$Race == "All") {
+  
+# We are introducing an if else statement in case all races are selected. The filtering of which races are affected, as well as a fct_reorder() than places them in the correct order by percent.  
+  
+ggplotly(
+
+# We are using plotly (R tip of the day!) so that we can make the graph interactive  
+  
+  complete_data4 |>
+  rename("Year" = year) |>
+  filter(Race %in% c("Black", "White", "Hispanic", "Asian", "American Indian"),
+         location == input$State) |>
+  filter(!is.na(`Percent in Poor Health`)) |>
+   mutate(Race = fct_reorder(Race, desc(`Percent in Poor Health`))) |>
+  
+  
+  ggplot(aes(x = Year, y = `Percent in Poor Health`, color = Race)) +
+ 
+  geom_line() +
+  scale_color_economist() +
+  theme_bw()
+  
+) |>
+  layout(hovermode="x unified")
+  
+  # This function in plotly allows a vertical line to read all datapoints at each year
+
+
+} else if (input$Race != "All")
+  
+  # this else statement allows us to filter a single race, rather than multiple 
+  
+ggplotly(
+  complete_data4 |>
+  
+  filter(Race == input$Race,
+         
+         location == input$State) |>
+  
+  
+  ggplot(aes(x = year, y = `Percent in Poor Health`, color = Race)) +
+  
+  geom_line() +
+    scale_color_economist() +
+  theme_bw()
+  
+) |>
+  
+  layout(hovermode="x unified")
+
+  
+})
+
+```
+
+Row
+------------------
+In this plot, we can observe the disparities between races' health statuses in America over time. Users may select all or search for specific states, and select all or specific races for that location. In the entire country, we can see that the highest rates are indeed reported by American Indians, followed by Hispanic, Black, White, and Asian Americans. There is a massive gap between the high rates reported by American Indians and White and Asian Americans. In general, the rates of poor health are fairly constant among races over time, except for a dip in 2020, likely due to the pandemic. It is unclear if this is due to a lack of reporting, or if participants truly reported better health statuses.
+
+```{r}
+complete_data <- read_rds("Media/complete_data.rds")
+
+# Here we read in our county data with geometry from our local machines.
+```
+
+
+
+
+Insurance by County
+==========================
+
+Inputs {.sidebar}
+-------------------------
+
+```{r, echo=FALSE}
+inputPanel(
+  sliderTextInput("year", label = "Year",
+              choices = c(2014:2024), selected = 2024),
+  selectInput("state", label = "State",
+              choices = c("United States" = "United States",
+                "Alabama" = "Alabama",
+                "Alaska" = "Alaska",
+                "Arizona" = "Arizona",
+                "Akansas" = "Arkansas",
+                "California" = "California",
+                "Colorado" = "Colorado",
+                "Connecticut" = "Connecticut",
+                "Delaware" = "Delaware",
+                "District of Columbia" = "District of Columbia",
+                "Florida" = "Florida",
+                "Georgia" = "Georgia",
+                "Hawaii" = "Hawaii",
+                "Idaho" = "Idaho",
+                "Illinois" = "Illinois",
+                "Indiana" = "Indiana",
+                "Iowa" = "Iowa",
+                "Kansas" = "Kansas",
+                "Kentucky" = "Kentucky",
+                "Louisiana" = "Louisiana",
+                "Maine" = "Maine",
+                "Maryland" = "Maryland",
+                "Massachusetts" = "Massachusetts",
+                "Michigan" = "Michigan",
+                "Minnesota" = "Minnesota",
+                "Mississippi" = "Mississippi",
+                "Missouri" = "Missouri",
+                "Montana" = "Montana",
+                "Nebraska" = "Nebraska",
+                "Nevada" = "Nevada",
+                "New Hampshire" = "New Hampshire",
+                "New Jersey" = "New Jersey",
+                "New Mexico" = "New Mexico",
+                "New York" = "New York",
+                "North Carolina" = "North Carolina",
+                "North Dakota" = "North Dakota",
+                "Ohio" = "Ohio",
+                "Oklahoma" = "Oklahoma",
+                "Oregon" = "Oregon",
+                "Pennsylvania" = "Pennsylvania",
+                "Rhode Island" = "Rhode Island",
+                "South Carolina" = "South Carolina",
+                "South Dakota" = "South Dakota",
+                "Tennessee" = "Tennessee",
+                "Texas" = "Texas",
+                "Utah" = "Utah",
+                "Vermont" = "Vermont",
+                "Virginia" = "Virginia",
+                "Washington" = "Washington",
+                "West Virginia" = "West Virginia",
+                "Wisconsin" = "Wisconsin",
+                "Wyoming" = "Wyoming",
+                "Puerto Rico" = "Puerto Rico"), selected = "Minnesota"),
+selectInput("age", label = "Uninsurance Age Range",
+              choices = c(
+                "Under 19" = "Under 19",
+                "19 to 34" = "19-34",
+                "35 to 64" = "35-64",
+                "65 and Above" = "65+",
+                "All Ages" = "All Ages"), 
+            selected = "All Ages")
+)
+
+# this input panel selects the location and year, as well as age range. We are including both single states and the entire county in the input, so that the user can see both.
+```
+
+Row {data-height=650} 
+-------------------------
+
+### This is a map of the uninsurance rate by country. You can specify the state, year of data collection, and the age range. 
+
+```{r echo = FALSE}
+renderLeaflet({
+  
+# We are going to produce this map with an if else statement, so that we can render the entire county if the input is "United States". If that is the input, no filter is applied for the location.
+  
+if(input$state == "United States") {
+  
+complete_data_small <- complete_data |>
+  filter(year == as.numeric(input$year)) |>
+  rename(
+    "Under 19" = county_prop_no_health_under_19,
+    "19-34" = county_prop_no_health_19_34,
+    "35-64" = county_prop_no_health_35_64,
+    "65+" = county_prop_no_health_65_plus,
+    "All Ages" = county_no_health_prop
+    
+# renamed for label conciseness    
+
+  ) |>
+  mutate(age = round(.data[[input$age]], 3)) |>
+  mutate(label = str_c(county, ": Proportion of people ", input$age, " without health inurance ", age)) |>
+  st_as_sf()
+
+
+pal <-  colorNumeric(palette = pink_palette, complete_data_small$age, reverse = TRUE)
+
+
+complete_data_small |>
+  
+  
+leaflet() |>
+  addTiles() |>
+  setView(-96, 37.8, 4)|>
+  addPolygons(
+    fillColor = ~pal(age),
+    
+    weight = 2,
+    opacity = 1,
+    color = "black",
+    dashArray = "3",
+    fillOpacity = 0.7,
+    highlightOptions = highlightOptions(
+      weight = 5,
+      color = "#666",
+      dashArray = "",
+      fillOpacity = 0.7,
+      bringToFront = TRUE),
+      label = ~lapply(complete_data_small$label, HTML),
+    
+      labelOptions = labelOptions(
+      style = list("font-weight" = "normal", padding = "3px 8px"),
+      textsize = "15px",
+      direction = "auto")) |>
+      addLegend(pal = pal, values = ~age, opacity = 0.7, title =  str_c("Proportion without health insurance"), position = "bottomright")
+
+} else if (input$state != "United States") {
+  
+
+# In this portion, we duplicate the code but add a portion to filter by location. The filtering happens to our dataset inside the render function, so that it updates dynamically
+    
+complete_data_small <- complete_data |>
+  filter(year == as.numeric(input$year),
+         state == input$state) |>
+  rename(
+    "Under 19" = county_prop_no_health_under_19,
+    "19-34" = county_prop_no_health_19_34,
+    "35-64" = county_prop_no_health_35_64,
+    "65+" = county_prop_no_health_65_plus,
+    "All Ages" = county_no_health_prop
+  ) |>
+  mutate(age = round(.data[[input$age]], 3)) |>
+  mutate(label = str_c(county, ": Proportion of people ", input$age, " without health inurance ", age)) |>
+  st_as_sf()
+
+
+pal <-  colorNumeric(palette = pink_palette, complete_data_small$age, reverse = TRUE)
+
+
+complete_data_small |>
+  
+  
+leaflet() |>
+  addTiles() |>
+  setView(-96, 37.8, 4)|>
+  addPolygons(
+    fillColor = ~pal(age),
+    
+    weight = 2,
+    opacity = 1,
+    color = "black",
+    dashArray = "3",
+    fillOpacity = 0.7,
+    highlightOptions = highlightOptions(
+      weight = 5,
+      color = "#666",
+      dashArray = "",
+      fillOpacity = 0.7,
+      bringToFront = TRUE),
+      label = ~lapply(complete_data_small$label, HTML),
+    
+      labelOptions = labelOptions(
+      style = list("font-weight" = "normal", padding = "3px 8px"),
+      textsize = "15px",
+      direction = "auto")) |>
+      addLegend(pal = pal, values = ~age, opacity = 0.7, title =  str_c("Proportion without health insurance"), position = "bottomright")
+
+}
+})
+```
+
+Column
+-------------------------
+
+### The visualization shows the uninsurance proportion distribution for the years 2014, 2018, 2020, and 2024. You can use the lefthand side to choose the age range that is being sampled. The plot will automatically show the proportion for all ages. 
+
+```{r, echo=FALSE}
+renderPlot({
+  
+# This plot will use the same age input values as the interactive map
+
+  complete_data |>
+    rename(
+    "Under 19" = county_prop_no_health_under_19,
+    "19-34" = county_prop_no_health_19_34,
+    "35-64" = county_prop_no_health_35_64,
+    "65+" = county_prop_no_health_65_plus,
+    "All Ages" = county_no_health_prop
+  ) |>
+    filter(year %in% c(2014, 2018, 2021, 2024)) |>
+    
+    # We wanted fewer years in the plot so that it is more legible, but also spanning the whole time period. We made each year increase by around 2 or 3 years.
+    
+    mutate(year = as.factor(year)) |>
+  # We want the year to have levels, not a continuous variable  
+    
+    ggplot(aes(
+      x = .data[[input$age]],
+      y = year,
+      fill = year
+    )) +
+    geom_density_ridges(alpha = .5, show.legend = FALSE) +
+    labs(
+      title = "Distribution of Uninsured Proportions by Year",
+      x = "Proportion Uninsured",
+      y = "Year"
+    ) +
+    scale_fill_discrete(palette = c("darkred", "salmon", "pink", "lightpink")) +
+    
+    # A little custom palette with 4 values to match the theme
+    theme_minimal()
+
+})
+```
+
+
+
+Row
+-------------------------
+
+### The plot shows a scatterplot of the proportion of uninsurance by median income. Each point represents the proportion of people uninsured and the median income for one county.  
+
+```{r, echo = FALSE}
+renderImage({
+  list(
+    src = "Gif/No_health_scatter.gif",
+    contentType = "image/gif",
+    width = "100%"
+  )
+}, deleteFile = FALSE)
+
+# Pulling the gif created earlier showing the change in uninsurance across age groups and time using the renderImage() function
+
+```
+
+### The graphs explore different aspects of uninsurance broken up by age and county. The geographic maps allow the viewer to see specific counties, breaking up statewide data. Users can see from the map that there are outlier counties with very high uninsurance rates. The density plot begins to directly compare data over time. The years 2018 through 2024 appear to have similar densities for uninsurance, but 2014 has a higher density for a greater proportion of uninsured people. The density for the age ranges under 19 and above 65 shows a lower rate of uninsurance in all counties. This is further explored by the animated scatterplot. The scatterplot shows the relationship between median income and the proportion uninsured for each county. This graph shows that there is a concave trend of uninsurance by median income, with the uninsurance rate highest around a median income of 50 thousand dollars. There is an increase in the uninsurance rate from the under-19 age group to the 19 to 34 category. This makes sense as when people are under 25, they are able to be on their parents' healthcare plan. After they leave it, they are generally healthier and less wealthy. For the 65 and above category, there is a drastic decrease in the proportion uninsured. This is consistent with the fact that people can begin getting on Medicare at age 65, and as people get older, they are more likely to have health difficulties. Overall, these graphs help to explore the disparities in health insurance coverage by county and age group throughout ten years.
+
+
+
+
+Conclusion
+===================
+
+### {.no-title data-width=400}
+
+```{r, echo=FALSE}
+
+renderImage({
+    # Return a list
+    list(src = "Images/pink_background.png",
+         alt = "This is alternate text", width = 600, height = 600)
+  })
+```
+
+### Project Conclusion {.no-title data-width=400}
+
+In this exploration of health data across geography, we have visualized the ongoing disparaties between race, age, location, and class in the United States. In our data exploration, we consistently identified people who are younger, poorer, or belong to certain racial groups as being more likely to lack insurance or have poorer reported health. Specific states and counties within the U.S. particularly struggle with these metrics, such as Puerto Rico's population's health status, or Texas' uninsurance rates across the entire state and specific counties. We can very clearly observe that healthcare access and efficacy across this country are not equal, and your location, race, and age determine these factors. 
+
+However, not all findings were completely negative. In general, the percentage of Americans who are uninsured has decreased, mostly due to higher proportions gaining access to Medicaid. Standout states, like Minnesota, even boast uninsurance averages of around 5%, which is still too high, but much lower than the rest of the country. Even the best performing states showed disparities across its own counties and races, and the existence of any populations that are uninsured requires action. We hope that our generation continues to explore and fight for these issues, as we increasingly recognize the blatant inequities in our country. 
+
+
+
