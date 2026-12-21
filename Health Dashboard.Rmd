@@ -2,10 +2,9 @@
 title: "Healthcare Analysis"
 output:
   flexdashboard::flex_dashboard:
-    orientation: columns
-    theme: 
-      version: 5
-      bootswatch: lux
+    orientation: rows
+    vertical_layout: scroll
+    theme: yeti
 runtime: shiny
 ---
 
@@ -22,17 +21,20 @@ library(htmltools)
 library(glue)
 library(leaflet)
 library(ggridges)
+library(shinyWidgets)
+library(gganimate)
+library(gifski)
 
 complete_data <- read_rds("~/RStudio/Final_Project/Data/complete_data.rds")
 ```
 
-```{r}
+```{r, echo = FALSE}
  write_rds(complete_data, file = "~/RStudio/Final_Project/Data/complete_data.rds")
 
 ```
 
 
-County
+County Insurance
 ==========================
 
 Inputs {.sidebar}
@@ -40,95 +42,77 @@ Inputs {.sidebar}
 
 ```{r, echo=FALSE}
 inputPanel(
-  selectInput("year", label = "Year:",
-              choices = c(2020, 2021, 2022, 2023, 2024), selected = 2024),
+  sliderTextInput("year", label = "Year",
+              choices = c(2014:2019, 2021:2024), selected = 2024),
   selectInput("state", label = "State",
-              choices = c("Minnesota", "Washington", "Indiana"), selected = "Indiana"),
+              choices = c("Minnesota", "Texas", "Washington"), selected = "Texas"),
 selectInput("age", label = "Uninsurance Age Range",
-              choices = c("county_prop_no_health_under_19", "county_prop_no_health_19_34", "county_prop_no_health_35_64", "county_prop_no_health_65_plus"), selected = "county_prop_no_health_35_64")
+              choices = c(
+                "Under 19" = "county_prop_no_health_under_19",
+                "19 to 34" = "county_prop_no_health_19_34",
+                "35 to 64" = "county_prop_no_health_35_64",
+                "65 and Above" = "county_prop_no_health_65_plus",
+                "All Ages" = "county_no_health_prop"), 
+            selected = "county_no_health_prop")
 )
 ```
 
-Column 
+Row {data-height=650} 
 -------------------------
 
 ### Geographic Uninsurance Proportion
 
-
-```{r, echo=FALSE}
-leafletOutput("county_map", height = "600px")
-```
-
 ```{r echo = FALSE}
+renderLeaflet({
+  
+complete_data_small <- complete_data |>
+  filter(year == as.numeric(input$year),
+         state == input$state) |>
+  mutate(age = .data[[input$age]]) |>
+  mutate(label = str_c(county, ": Propotion of people without health inurance ", age)) |>
+  st_as_sf()
 
-output$county_map <- renderLeaflet({
 
-  complete_data_small <- complete_data |>
-    filter(
-      year == as.numeric(input$year),
-      state == input$state
-    ) |>
-    st_as_sf() |>
-    filter(!is.na(prop_no_health_under_19)) |>
-    mutate(labels = str_c(county, ": ", input$age, " prop"))
+pal <-  colorNumeric("YlOrRd", complete_data_small$age)
 
-  bins <- c(0, .1, .2, .3, .4, .5, .6, .7, .8, .9, 1)
 
-  pal <- colorBin(
-    palette = "YlOrRd",
-    domain = input$age,
-    bins = bins
-  )
-
-  leaflet(complete_data_small) |>
-    addTiles() |>
-    addPolygons(
-      fillColor = ~pal(input$age),
-      weight = 1,
-      opacity = 1,
-      color = "white",
+complete_data_small |>
+  
+  
+leaflet() |>
+  addTiles() |>
+  setView(-96, 37.8, 4)|>
+  addPolygons(
+    fillColor = ~pal(age),
+    
+    weight = 2,
+    opacity = 1,
+    color = "black",
+    dashArray = "3",
+    fillOpacity = 0.7,
+    highlightOptions = highlightOptions(
+      weight = 5,
+      color = "#666",
+      dashArray = "",
       fillOpacity = 0.7,
-      highlightOptions = highlightOptions(
-        weight = 3,
-        color = "#666",
-        fillOpacity = 0.9,
-        bringToFront = TRUE
-      ),
-      label = ~paste0(
-        NAME, ": ",
-        round(input$age * 100, 1), "%"
-      )
-    ) |>
-    addLegend(
-      pal = pal,
-      values = ~input$age,
-      opacity = 0.7,
-      title = "Uninsured under age 19",
-      position = "bottomright"
-    )
+      bringToFront = TRUE),
+      label = ~lapply(complete_data_small$label, HTML),
+    
+      labelOptions = labelOptions(
+      style = list("font-weight" = "normal", padding = "3px 8px"),
+      textsize = "15px",
+      direction = "auto")) |>
+      addLegend(pal = pal, values = ~age, opacity = 0.7, title =  str_c("Proportion of People in ", input$year, "and ", input$state, " without Health Insurance in ", position = "bottomright"))
+#    position = "bottomright")
+
 })
 ```
 
-Inputs {.sidebar}
+
+Column
 -------------------------
 
-```{r}
-inputPanel(
-  selectInput("age", label = "Uninsurance Age Range",
-              choices = c(
-                "Under 19" = "county_prop_no_health_under_19", 
-                "county_prop_no_health_19_34", 
-                "county_prop_no_health_35_64", 
-                "county_prop_no_health_65_plus"), 
-              selected = "county_prop_no_health_35_64")
-)
-```
-
-
-Column 
--------------------------
-
-### Uninsurance Proportion
+### Uninsurance Proportion over Years
 
 ```{r, echo=FALSE}
 output$uninsurance_plot <- renderPlot({
@@ -152,14 +136,20 @@ output$uninsurance_plot <- renderPlot({
 })
 ```
 
-```{r}
+```{r, echo = FALSE}
 plotOutput("uninsurance_plot")
 ```
 
-Column 
+Row
 -------------------------
 
 ```{r, echo = FALSE}
-
+renderImage({
+  list(
+    src = "Gif/No_health_scatter.gif",
+    contentType = "image/gif",
+    width = "50%"
+  )
+}, deleteFile = FALSE)
 ```
 

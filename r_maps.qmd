@@ -18,6 +18,7 @@ library(data.table)
 library(maps) #new
 library(ggridges)
 library(gganimate)
+library(gifski)
 ```
 
 
@@ -111,12 +112,105 @@ complete_data |>
 ```
 
 ```{r}
-complete_data |>
+scatterplot <- complete_data |>
+  filter(year == 2024) |>
   mutate(age_type = row_number()) |>
   pivot_longer(
-    cols = c(wt, hp, disp),          # The variables to animate between
-    names_to = "metric",             # New column holding variable names
-    values_to = "value"              # New column holding variable values
+    cols = c(county_no_health_prop, county_prop_no_health_under_19, county_prop_no_health_19_34, county_prop_no_health_35_64, county_prop_no_health_65_plus),
+    names_to = "age_range",            
+    values_to = "prop"              
+  ) |>
+  ggplot(aes(x = county_med_income, y = prop, group = age_type, color = )) +
+  geom_point(size = 4) +
+  transition_states(
+    states = age_range,
+    transition_length = 2,
+    state_length = 1
+  ) +
+  view_follow(fixed_x = TRUE) 
+
+animate(scatterplot, renderer = gifski_renderer())
+```
+
+```{r}
+year_scatterplot <- complete_data |>
+  filter(year == 2024) |>
+  mutate(age_type = row_number()) |>
+  pivot_longer(
+    cols = c(county_no_health_prop, county_prop_no_health_under_19, county_prop_no_health_19_34, county_prop_no_health_35_64, county_prop_no_health_65_plus),
+    names_to = "age_range",            
+    values_to = "prop"              
+  ) |>
+  ggplot(aes(x = county_med_income, y = prop, group = age_type, color = )) +
+  geom_point(size = 4) +
+  transition_states(
+    states = age_range,
+    transition_length = 2,
+    state_length = 1
+  ) +
+  view_follow(fixed_x = TRUE) 
+
+animate(scatterplot, renderer = gifski_renderer())
+```
+
+
+```{r}
+pivot_test <- complete_data |>
+  filter(year == 2024) |>
+  mutate(age_type = row_number()) |>
+  pivot_longer(
+    cols = c(county_no_health_prop, county_prop_no_health_under_19, county_prop_no_health_19_34, county_prop_no_health_35_64, county_prop_no_health_65_plus),
+    names_to = "age_range",            
+    values_to = "prop"              
   )
 ```
 
+```{r, include = FALSE}
+# https://gganimate.com/reference/renderers.html
+#https://gganimate.com/reference/anim_save.html
+scatterplot <- complete_data |>
+  filter(year == 2024) |>
+  mutate(age_type = row_number()) |>
+  pivot_longer(
+    cols = c(
+      county_no_health_prop, 
+      county_prop_no_health_under_19, 
+      county_prop_no_health_19_34, 
+      county_prop_no_health_35_64, 
+      county_prop_no_health_65_plus),
+    names_to = "age_range",            
+    values_to = "prop" ) |>
+  filter(!is.na(county_med_income), !is.na(prop)) |>
+  mutate(
+    age_range = factor(   
+      age_range,
+      levels = c(
+        "county_no_health_prop",
+        "county_prop_no_health_under_19",
+        "county_prop_no_health_19_34",
+        "county_prop_no_health_35_64",
+        "county_prop_no_health_65_plus" ),
+      labels = c(
+        "All Ages",
+        "Under 19",
+        "19–34",
+        "35–64",
+        "65+" ))) |>
+  ggplot(aes(x = county_med_income, y = prop, group = age_type, color = age_range)) +
+  geom_point(size = 4, alpha = 0.8) +
+  transition_states(
+    states = age_range,
+    transition_length = 2,
+    state_length = 1 ) +
+  labs(
+    title = "Proportion Uninsured by Median Income",
+    subtitle = "Per County in 2024",
+    color = "Age Range"
+  )
+animate(scatterplot, renderer = gifski_renderer())
+
+```
+
+```{r, include = FALSE}
+anim_save("No_health_scatter.gif", animation = last_animation(), path = "/Users/ronan/RStudio/Final_Project/Gif")
+```
