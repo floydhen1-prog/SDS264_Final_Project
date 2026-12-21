@@ -4,7 +4,9 @@ output:
   flexdashboard::flex_dashboard:
     orientation: rows
     vertical_layout: scroll
-    theme: yeti
+    theme: 
+      version: 5
+      bootswatch: lux
 runtime: shiny
 ---
 
@@ -43,24 +45,76 @@ Inputs {.sidebar}
 ```{r, echo=FALSE}
 inputPanel(
   sliderTextInput("year", label = "Year",
-              choices = c(2014:2019, 2021:2024), selected = 2024),
+              choices = c(2014:2024), selected = 2024),
   selectInput("state", label = "State",
-              choices = c("Minnesota", "Texas", "Washington"), selected = "Texas"),
+              choices = c("United States" = "United States",
+                "Alabama" = "Alabama",
+                "Alaska" = "Alaska",
+                "Arizona" = "Arizona",
+                "Akansas" = "Arkansas",
+                "California" = "California",
+                "Colorado" = "Colorado",
+                "Connecticut" = "Connecticut",
+                "Delaware" = "Delaware",
+                "District of Columbia" = "District of Columbia",
+                "Florida" = "Florida",
+                "Georgia" = "Georgia",
+                "Hawaii" = "Hawaii",
+                "Idaho" = "Idaho",
+                "Illinois" = "Illinois",
+                "Indiana" = "Indiana",
+                "Iowa" = "Iowa",
+                "Kansas" = "Kansas",
+                "Kentucky" = "Kentucky",
+                "Louisiana" = "Louisiana",
+                "Maine" = "Maine",
+                "Maryland" = "Maryland",
+                "Massachusetts" = "Massachusetts",
+                "Michigan" = "Michigan",
+                "Minnesota" = "Minnesota",
+                "Mississippi" = "Mississippi",
+                "Missouri" = "Missouri",
+                "Montana" = "Montana",
+                "Nebraska" = "Nebraska",
+                "Nevada" = "Nevada",
+                "New Hampshire" = "New Hampshire",
+                "New Jersey" = "New Jersey",
+                "New Mexico" = "New Mexico",
+                "New York" = "New York",
+                "North Carolina" = "North Carolina",
+                "North Dakota" = "North Dakota",
+                "Ohio" = "Ohio",
+                "Oklahoma" = "Oklahoma",
+                "Oregon" = "Oregon",
+                "Pennsylvania" = "Pennsylvania",
+                "Rhode Island" = "Rhode Island",
+                "South Carolina" = "South Carolina",
+                "South Dakota" = "South Dakota",
+                "Tennessee" = "Tennessee",
+                "Texas" = "Texas",
+                "Utah" = "Utah",
+                "Vermont" = "Vermont",
+                "Virginia" = "Virginia",
+                "Washington" = "Washington",
+                "West Virginia" = "West Virginia",
+                "Wisconsin" = "Wisconsin",
+                "Wyoming" = "Wyoming",
+                "Puerto Rico" = "Puerto Rico"), selected = "Minnesota"),
 selectInput("age", label = "Uninsurance Age Range",
               choices = c(
-                "Under 19" = "county_prop_no_health_under_19",
-                "19 to 34" = "county_prop_no_health_19_34",
-                "35 to 64" = "county_prop_no_health_35_64",
-                "65 and Above" = "county_prop_no_health_65_plus",
-                "All Ages" = "county_no_health_prop"), 
-            selected = "county_no_health_prop")
+                "Under 19" = "Under 19",
+                "19 to 34" = "19-34",
+                "35 to 64" = "35-64",
+                "65 and Above" = "65+",
+                "All Ages" = "All Ages"), 
+            selected = "All Ages")
 )
 ```
 
 Row {data-height=650} 
 -------------------------
 
-### Geographic Uninsurance Proportion
+### This is a map of the uninsurance rate by country. You can specify the state, year of data collection, and the age range. 
 
 ```{r echo = FALSE}
 renderLeaflet({
@@ -68,8 +122,15 @@ renderLeaflet({
 complete_data_small <- complete_data |>
   filter(year == as.numeric(input$year),
          state == input$state) |>
-  mutate(age = .data[[input$age]]) |>
-  mutate(label = str_c(county, ": Propotion of people without health inurance ", age)) |>
+  rename(
+    "Under 19" = county_prop_no_health_under_19,
+    "19-34" = county_prop_no_health_19_34,
+    "35-64" = county_prop_no_health_35_64,
+    "65+" = county_prop_no_health_65_plus,
+    "All Ages" = county_no_health_prop
+  ) |>
+  mutate(age = round(.data[[input$age]], 3)) |>
+  mutate(label = str_c(county, ": Proportion of people ", input$age, " without health inurance ", age)) |>
   st_as_sf()
 
 
@@ -102,23 +163,28 @@ leaflet() |>
       style = list("font-weight" = "normal", padding = "3px 8px"),
       textsize = "15px",
       direction = "auto")) |>
-      addLegend(pal = pal, values = ~age, opacity = 0.7, title =  str_c("Proportion of People in ", input$year, "and ", input$state, " without Health Insurance in ", position = "bottomright"))
-#    position = "bottomright")
+      addLegend(pal = pal, values = ~age, opacity = 0.7, title =  str_c("Proportion without health insurance"), position = "bottomright")
 
 })
 ```
 
-
 Column
 -------------------------
 
-### Uninsurance Proportion over Years
+### The visualization shows the uninsurance proportion distribution for the years 2014, 2018, 2020, and 2024. You can use the lefthand side to choose the age range that is being sampled. The plot will automatically show the proportion for all ages. 
 
 ```{r, echo=FALSE}
 output$uninsurance_plot <- renderPlot({
 
   complete_data |>
-    filter(year >= 2020) |>
+    rename(
+    "Under 19" = county_prop_no_health_under_19,
+    "19-34" = county_prop_no_health_19_34,
+    "35-64" = county_prop_no_health_35_64,
+    "65+" = county_prop_no_health_65_plus,
+    "All Ages" = county_no_health_prop
+  ) |>
+    filter(year %in% c(2014, 2018, 2020, 2024)) |>
     mutate(year = as.factor(year)) |>
     ggplot(aes(
       x = .data[[input$age]],
@@ -143,13 +209,17 @@ plotOutput("uninsurance_plot")
 Row
 -------------------------
 
+### The plot shows a scatterplot of the proportion of uninsurance by median income. Each point represents the proportion of people uninsured and the median income for one county.  
+
 ```{r, echo = FALSE}
 renderImage({
   list(
     src = "Gif/No_health_scatter.gif",
     contentType = "image/gif",
-    width = "50%"
+    width = "100%"
   )
 }, deleteFile = FALSE)
 ```
+
+### The graphs explore different aspects of uninsurance broken up by age and county. The geographic maps allow the viewer to see specific counties, breaking up statewide data. Users can see from the map that there are outlier counties with very high uninsurance rates. The density plot begins to directly compare data over time. The years 2018 through 2024 appear to have similar densities for uninsurance, but 2014 has a higher density for a greater proportion of uninsured people. The density for the age ranges under 19 and above 65 shows a lower rate of uninsurance in all counties. This is further explored by the animated scatterplot. The scatterplot shows the relationship between median income and the proportion uninsured for each county. This graph shows that there is a concave trend of uninsurance by median income, with the uninsurance rate highest around a median income of 50 thousand dollars. There is an increase in the uninsurance rate from the under-19 age group to the 19 to 34 category. This makes sense as when people are under 25, they are able to be on their parents' healthcare plan. For the 65 and above category, there is a drastic decrease in the proportion uninsured. This is consistent with the fact that people can begin getting on Medicare at age 65, and as people get older, they are more likely to have health difficulties. Overall, the numerous graphs help to explore the disparities in health insurance coverage by county and age group throughout ten years.
 

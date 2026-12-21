@@ -205,7 +205,9 @@ scatterplot <- complete_data |>
   labs(
     title = "Proportion Uninsured by Median Income",
     subtitle = "Per County in 2024",
-    color = "Age Range"
+    color = "Age Range",
+    x = "Median Income",
+    y = "Proportion Uninsured"
   )
 animate(scatterplot, renderer = gifski_renderer())
 
