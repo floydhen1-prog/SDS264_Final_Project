@@ -4,9 +4,6 @@ output:
   flexdashboard::flex_dashboard:
     orientation: rows
     vertical_layout: scroll
-    theme: 
-      version: 5
-      bootswatch: lux
 runtime: shiny
 ---
 
@@ -34,6 +31,17 @@ complete_data <- read_rds("~/RStudio/Final_Project/Data/complete_data.rds")
  write_rds(complete_data, file = "~/RStudio/Final_Project/Data/complete_data.rds")
 
 ```
+
+About
+==========================
+
+*Authors*
+
+Henry Floyd and Ronan Jenkins
+
+*Background Information*
+
+As our final project, we want to investigate health disparities nationally, with a focus on race, age, and geographic location. The 
 
 
 County Insurance
@@ -111,7 +119,7 @@ selectInput("age", label = "Uninsurance Age Range",
 )
 ```
 
-Row {data-height=650} 
+Row {data-height=550} 
 -------------------------
 
 ### This is a map of the uninsurance rate by country. You can specify the state, year of data collection, and the age range. 
@@ -130,7 +138,7 @@ complete_data_small <- complete_data |>
     "All Ages" = county_no_health_prop
   ) |>
   mutate(age = round(.data[[input$age]], 3)) |>
-  mutate(label = str_c(county, ": Proportion of people ", input$age, " without health inurance ", age)) |>
+  mutate(label = str_c("Proportion ", input$age, " without health insurance in ", county, ": ", age)) |>
   st_as_sf()
 
 
@@ -168,7 +176,7 @@ leaflet() |>
 })
 ```
 
-Column
+Column {data-height=450} 
 -------------------------
 
 ### The visualization shows the uninsurance proportion distribution for the years 2014, 2018, 2020, and 2024. You can use the lefthand side to choose the age range that is being sampled. The plot will automatically show the proportion for all ages. 
@@ -206,7 +214,7 @@ output$uninsurance_plot <- renderPlot({
 plotOutput("uninsurance_plot")
 ```
 
-Row
+Row {data-height=550} 
 -------------------------
 
 ### The plot shows a scatterplot of the proportion of uninsurance by median income. Each point represents the proportion of people uninsured and the median income for one county.  
