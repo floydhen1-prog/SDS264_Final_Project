@@ -16,6 +16,8 @@ library(tigris)
 library(sf)
 library(data.table)
 library(maps) #new
+library(ggridges)
+library(gganimate)
 ```
 
 
@@ -85,91 +87,36 @@ leaflet(county) |>
 ```{r}
 complete_data |>
   filter(year == 2024) |>
-  ggplot(aes(y = prop_no_health_under_19)) +
-    geom_density()
+  ggplot(aes(x = county_med_income, y = county_prop_no_health_65_plus)) +
+  geom_point() +
+  geom_smooth()
 ```
 
 ```{r}
 complete_data |>
-  filter(year == 2024) |>
-  ggplot(aes(x = med_income, y = prop_no_health_under_19)) +
-  geom_point() +
-  geom_smooth(method = "lm")
+  filter(year >= 2020) |>
+  mutate(year = as.factor(year)) |>
+  ggplot(aes(
+    x = county_prop_no_health_19_34,
+    y = year,
+    fill = year
+  )) +
+  geom_density_ridges(alpha = .5, show.legend = FALSE) +
+  labs(
+    title = "Distribution of Uninsured Proportions by Year",
+    x = "Proportion Uninsured",
+    y = "Year"
+  ) +
+  theme_minimal()
 ```
 
-```{r, echo=FALSE}
-inputPanel(
-  selectInput("year", label = "Year:",
-              choices = c(2020, 2021, 2022, 2023, 2024), selected = 2024),
-  selectInput("state", label = "State",
-              choices = c("Minnesota", "Washington", "Indiana"), selected = "Indiana")
-)
-```
-
-Column 
--------------------------
-
-### Uninsurance Proportion
-
-```{r, echo = FALSE}
-leafletOutput("county_map")
-```
-
-```{r echo = FALSE}
-
-output$county_map <- renderLeaflet({
-
-  complete_data_small <- complete_data |>
-    filter(
-      year == as.numeric(input$year),
-      state == input$state
-    ) |>
-    st_as_sf() |>
-    filter(!is.na(prop_no_health_under_19))
-
-  validate(
-    need(nrow(complete_data_small) > 0,
-         "No data available for this selection.")
+```{r}
+complete_data |>
+  mutate(age_type = row_number()) |>
+  pivot_longer(
+    cols = c(wt, hp, disp),          # The variables to animate between
+    names_to = "metric",             # New column holding variable names
+    values_to = "value"              # New column holding variable values
   )
-
-  bins <- c(0, .1, .2, .3, .4, .5, .6, .7, .8, .9, 1)
-
-  pal <- colorBin(
-    palette = "YlOrRd",
-    domain = complete_data_small$prop_no_health_under_19,
-    bins = bins,
-    na.color = "transparent"
-  )
-
-  leaflet(complete_data_small) |>
-    addTiles() |>
-    addPolygons(
-      fillColor = ~pal(prop_no_health_under_19),
-      weight = 1,
-      opacity = 1,
-      color = "white",
-      fillOpacity = 0.7,
-      highlightOptions = highlightOptions(
-        weight = 3,
-        color = "#666",
-        fillOpacity = 0.9,
-        bringToFront = TRUE
-      ),
-      label = ~paste0(
-        NAME, ": ",
-        round(prop_no_health_under_19 * 100, 1), "%"
-      )
-    ) |>
-    addLegend(
-      pal = pal,
-      values = ~prop_no_health_under_19,
-      opacity = 0.7,
-      title = "Uninsured under age 19",
-      position = "bottomright",
-      labFormat = labelFormat(
-        transform = function(x) x * 100,
-        suffix = "%"
-      )
-    )
-})
 ```
+
