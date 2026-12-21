@@ -27,7 +27,6 @@ library(readr)
 library(plotly)
 library(flexdashboard)
 library(ggthemes)
-library(polite)
 library(janitor)
 
 library(leaflet)
@@ -40,7 +39,7 @@ library(sf)
 library(data.table)
 
 
-complete_data3 <- read_rds("C:/Users/floyd/OneDrive/Documents/SDS264_Final_Project/Media/complete_data3.rds")
+complete_data3 <- read_rds("Media/complete_data3.rds")
 ```
 
 
@@ -62,45 +61,6 @@ complete_data3 |>
 
 
 
-
-```{r, eval=FALSE}
-inputPanel(
-  selectInput("lm", label = "x-axis variable:",
-    choices = c("Age" = "age",
-                "Religiousness" = "religiousness",
-                "Years Married" = "yearsmarried")),
-  checkboxInput(
-    "type_check3",
-    "Include children?",
-    value=FALSE
-  ),
-  sliderInput("jitter", label = "Point jitter",
-              min = 0.4, max = 2, value = 1, step = 0.2)
-)
-
-
-renderPlot({
-  
-     if (input$type_check3) 
-        ggplot(Affairs, 
-               aes(x = .data[[input$lm]], y = affairs)
-               ) +
-    geom_jitter(width = input$jitter, aes(color = children)) +
-    geom_smooth(color = "red", se = FALSE) +
-    labs(y = "Number of Affairs", title = "Distribution of Affairs with Children")
-  
-     else if (!input$type_check3)      
-        ggplot(Affairs, aes(x = .data[[input$lm]], y = affairs)) +
-  geom_jitter(width = input$jitter) +
-    geom_smooth(color = "red", se = FALSE) +
-    labs(y = "Number of Affairs", title = "Distribution of Affairs")
-
-  })
-
-```
-
-
-
 Interactive State Insurance Map
 ==========================
 
@@ -112,12 +72,12 @@ Inputs {.sidebar}
 ```{r}
 inputPanel(
   selectInput("var", label = "State Variable:",
-    choices = c("Medicaid Percent" = "medicaid_percent",
-                "Medicare Percent" = "medicare_percent",
-                "Employer Insurance Percent" = "employer_insur_percent",
-                "No Insurance Percent" = "uninsured_percent",
-                "Military Insurance Percent" = "military_insur_percent",
-                "Non-group Insurance Percent" = "non_group_insur_percent")),
+    choices = c("Medicaid Percent" = "Medicaid",
+                "Medicare Percent" = "Medicare",
+                "Employer Insurance Percent" = "Employer Insurance",
+                "No Insurance Percent" = "No Insurance",
+                "Military Insurance Percent" = "Military Insurance",
+                "Non-group Insurance Percent" = "Non-group Insurance")),
   sliderTextInput("year", label = "Year",
               choices = c(2014:2019, 2021:2024), selected = 2024)
 )
@@ -134,13 +94,20 @@ Column
 renderLeaflet({
   
 complete_data4 <- complete_data3 |>
+  rename("Medicaid" = medicaid_percent,
+         "Medicare" = medicare_percent,
+         "Employer Insurance" = employer_insur_percent,
+         "No Insurance" = uninsured_percent,
+         "Military Insurance" = military_insur_percent,
+         "Non-group Insurance" = non_group_insur_percent
+         ) |>
   filter(year == as.numeric(input$year)) |>
   mutate(interest_var = .data[[input$var]]) |>
   mutate(label = str_c(
       "The percent of ", 
       state, 
-      " on ", input$var, " is ", 
-      interest_var)) |>
+      " on ", input$var, " in ", input$year, " is ", 
+      (interest_var * 100), "%")) |>
   st_as_sf()
 
 
@@ -175,6 +142,318 @@ leaflet() |>
       textsize = "15px",
       direction = "auto")) |>
       addLegend(pal = pal, values = ~interest_var, opacity = 0.7, title =  str_c("Percentage of Americans with ", input$var," in ", input$year), position = "bottomright")
+
+})
+```
+
+
+
+
+Interactive State Poor Health Status Map
+==========================
+
+
+Inputs {.sidebar}
+-------------------------
+
+
+```{r}
+
+```
+
+
+
+
+```{r}
+inputPanel(
+  selectInput("healthvar", label = "Poor Health Group:",
+    choices = c("All Poor Health Percent" = "poor_health_all_percent",
+                "White Poor Health Percent" = "poor_health_white_percent",
+                "Black Poor Health Percent" = "poor_health_black_percent",
+                "Hispanic Poor Health Percent" = "poor_health_hispanic_percent",
+                "Asian Poor Health Percent" = "poor_health_asian_percent",
+                "American Indian Poor Health Percent" = "poor_health_american_indian_percent")),
+  sliderTextInput("healthyear", label = "Year",
+              choices = c(2014:2019, 2021:2024), selected = 2024)
+)
+
+ 
+```
+
+
+
+Column
+--------------------------
+
+```{r}
+renderLeaflet({
+  
+complete_data4 <- complete_data3 |>
+  filter(year == as.numeric(input$healthyear)) |>
+  mutate(interest_var = .data[[input$healthvar]]) |>
+  mutate(label = str_c(
+      "The percent of ", input$healthvar, " in ",
+      state, 
+      " with poor health is ", 
+      interest_var)) |>
+  st_as_sf()
+
+
+pal <-  colorNumeric("YlOrRd", complete_data4$interest_var)
+
+
+complete_data4 |>
+  
+  
+leaflet() |>
+  addTiles() |>
+ setView(lng = -80, lat = 38, 
+            zoom = 4) |>
+  addPolygons(
+    fillColor = ~pal(interest_var),
+    
+    weight = 2,
+    opacity = 1,
+    color = "black",
+    dashArray = "3",
+    fillOpacity = 0.7,
+    highlightOptions = highlightOptions(
+      weight = 5,
+      color = "#666",
+      dashArray = "",
+      fillOpacity = 0.7,
+      bringToFront = TRUE),
+      label = ~lapply(complete_data4$label, HTML),
+    
+      labelOptions = labelOptions(
+      style = list("font-weight" = "normal", padding = "3px 8px"),
+      textsize = "15px",
+      direction = "auto")) |>
+      addLegend(pal = pal, values = ~interest_var, opacity = 0.7, title =  str_c("Percentage of ", input$healthvar," in ", input$year, " per State"), position = "bottomright")
+#    position = "bottomright")
+
+})
+```
+
+
+
+```{r}
+# write_csv(health_data, file = "C:/Users/floyd/OneDrive/Documents/SDS264_Final_Project/Media/health_data.csv")
+
+health_data <- read_csv("Media/health_data.csv")
+```
+
+
+
+```{r}
+inputPanel(
+  selectInput("Race", label = "Race",
+    choices = c("All" = "All",
+                "White" = "White",
+                "Black" = "Black",
+                "Hispanic" = "Hispanic",
+                "Asian" = "Asian",
+                "American Indian" = "American Indian",
+                "Other" = "Other")),
+  
+  selectInput("State", label = "State",
+    choices = c("United States" = "United States",
+                "Alabama" = "Alabama",
+                "Alaska" = "Alaska",
+                "Arizona" = "Arizona",
+                "Akansas" = "Arkansas",
+                "California" = "California",
+                "Colorado" = "Colorado",
+                "Connecticut" = "Connecticut",
+                "Delaware" = "Delaware",
+                "District of Columbia" = "District of Columbia",
+                "Florida" = "Florida",
+                "Georgia" = "Georgia",
+                "Hawaii" = "Hawaii",
+                "Idaho" = "Idaho",
+                "Illinois" = "Illinois",
+                "Indiana" = "Indiana",
+                "Iowa" = "Iowa",
+                "Kansas" = "Kansas",
+                "Kentucky" = "Kentucky",
+                "Louisiana" = "Louisiana",
+                "Maine" = "Maine",
+                "Maryland" = "Maryland",
+                "Massachusetts" = "Massachusetts",
+                "Michigan" = "Michigan",
+                "Minnesota" = "Minnesota",
+                "Mississippi" = "Mississippi",
+                "Missouri" = "Missouri",
+                "Montana" = "Montana",
+                "Nebraska" = "Nebraska",
+                "Nevada" = "Nevada",
+                "New Hampshire" = "New Hampshire",
+                "New Jersey" = "New Jersey",
+                "New Mexico" = "New Mexico",
+                "New York" = "New York",
+                "North Carolina" = "North Carolina",
+                "North Dakota" = "North Dakota",
+                "Ohio" = "Ohio",
+                "Oklahoma" = "Oklahoma",
+                "Oregon" = "Oregon",
+                "Pennsylvania" = "Pennsylvania",
+                "Rhode Island" = "Rhode Island",
+                "South Carolina" = "South Carolina",
+                "South Dakota" = "South Dakota",
+                "Tennessee" = "Tennessee",
+                "Texas" = "Texas",
+                "Utah" = "Utah",
+                "Vermont" = "Vermont",
+                "Virginia" = "Virginia",
+                "Washington" = "Washington",
+                "West Virginia" = "West Virginia",
+                "Wisconsin" = "Wisconsin",
+                "Wyoming" = "Wyoming",
+                "Puerto Rico" = "Puerto Rico"))
+)
+
+ 
+```
+
+
+```{r}
+
+renderPlot({ 
+  
+complete_data4 <- health_data |>
+  
+  select(location, year, poor_health_all_percent:poor_health_other_percent) |>
+  rename("All" = poor_health_all_percent,
+         "White" = poor_health_white_percent,
+         "Black" = poor_health_black_percent,
+         "Hispanic" = poor_health_hispanic_percent,
+         "Asian" = poor_health_asian_percent,
+         "American Indian" = poor_health_american_indian_percent,
+         "Other" = poor_health_other_percent) |>
+ 
+pivot_longer(cols = c(All:Other), names_to = "Race", values_to = "percent_poor_health")  |>
+  mutate(percent_poor_health = as.numeric(percent_poor_health))
+  
+  
+if(input$Race == "All")
+complete_data4 |>
+  
+  filter(Race %in% c("Black", "White", "Asian", "American Indian"),
+         
+         location == input$State) |>
+  
+  
+  ggplot(aes(x = year, y = percent_poor_health, color = Race)) +
+  geom_point() +
+  geom_line()
+  
+
+else if (input$Race != "All")
+complete_data4 |>
+  
+  filter(Race == input$Race,
+         
+         location == input$State) |>
+  
+  
+  ggplot(aes(x = year, y = percent_poor_health, color = Race)) +
+  geom_point() +
+  geom_line()
+   
+  
+})
+
+```
+
+
+
+
+
+
+Interactive County Map Test
+==========================
+
+
+
+```{r}
+# write_rds(complete_data, file = "C:/Users/floyd/OneDrive/Documents/SDS264_Final_Project/Media/complete_data.rds")
+
+complete_data <- read_rds("Media/complete_data.rds")
+```
+
+
+
+
+
+Inputs {.sidebar}
+-------------------------
+
+
+
+
+
+```{r}
+inputPanel(
+  selectInput("countyvar", label = "County Variable:",
+    choices = c("Median Income" = "county_med_income",
+                "No Insurance Percent" = "county_no_health_prop")),
+  sliderTextInput("countyyear", label = "Year",
+              choices = c(2014:2024), selected = 2024)
+)
+
+ 
+```
+
+
+
+Column
+--------------------------
+
+```{r}
+renderLeaflet({
+    
+complete_data5 <- complete_data |>
+  filter(year == as.numeric(input$countyyear)) |>
+  mutate(interest_var = .data[[input$countyvar]]) |>
+  mutate(label = str_c(
+      "The percent of ", 
+      county, 
+      " on ", input$countyvar, " is ", 
+      interest_var)) |>
+  st_as_sf()
+
+
+pal <-  colorNumeric("YlOrRd", complete_data5$interest_var)
+
+
+complete_data5 |>
+  
+  
+leaflet() |>
+  addTiles() |>
+ setView(lng = -80, lat = 38, 
+            zoom = 4) |>
+  addPolygons(
+    fillColor = ~pal(interest_var),
+    
+    weight = 2,
+    opacity = 1,
+    color = "black",
+    dashArray = "3",
+    fillOpacity = 0.7,
+    highlightOptions = highlightOptions(
+      weight = 5,
+      color = "#666",
+      dashArray = "",
+      fillOpacity = 0.7,
+      bringToFront = TRUE),
+      label = ~lapply(complete_data5$label, HTML),
+    
+      labelOptions = labelOptions(
+      style = list("font-weight" = "normal", padding = "3px 8px"),
+      textsize = "15px",
+      direction = "auto")) |>
+      addLegend(pal = pal, values = ~interest_var, opacity = 0.7, title =  str_c("Percentage of Americans with ", input$countyvar," in ", input$countyyear), position = "bottomright")
 #    position = "bottomright")
 
 })
