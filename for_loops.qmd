@@ -414,6 +414,10 @@ scatterplot <- complete_data |>
     x = "Median Income",
     y = "Proportion Uninsured"
   )
+#adding colors to align with the theme throughout 
+  scale_color_manual(values = c("darkred", "coral", "salmon", "pink", "lightpink")) +
+  #keep similar theme
+    theme_minimal()
 #use the output to create an animation using the package gifski given before
 animate(scatterplot, renderer = gifski_renderer())
 
